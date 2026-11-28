@@ -108,15 +108,16 @@ fun LogisticsDashboardScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                expandedHeight = 96.dp,
                 title = {
                     Image(
                         painter = painterResource(id = R.drawable.wp_logo),
                         contentDescription = "LogiPlan WP",
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
-                            .height(44.dp)
-                            .width(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .height(88.dp)
+                            .width(96.dp)
+                            .clip(RoundedCornerShape(20.dp))
                     )
                 },
                 actions = {

@@ -62,11 +62,12 @@ html, body {
 
 /* TOP BAR */
 .topbar {
-  height: 60px;
+  min-height: 104px;
+  height: auto;
   background: linear-gradient(180deg, #0b1322 0%, #050a12 100%);
   border-bottom: 1px solid rgba(56, 217, 245, 0.24);
   box-shadow: 0 2px 24px rgba(56, 217, 245, 0.08);
-  padding: 0 16px;
+  padding: 4px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -78,7 +79,7 @@ html, body {
 .brand-group {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   min-width: 0;
 }
 
@@ -89,14 +90,14 @@ html, body {
 }
 
 .wp-logo-img {
-  height: 48px;
-  width: 52px;
-  border-radius: 13px;
+  height: 96px;
+  width: 104px;
+  border-radius: 22px;
   object-fit: contain;
   mix-blend-mode: lighten;
   -webkit-mask-image: radial-gradient(ellipse 92% 92% at 50% 50%, #000 72%, transparent 100%);
   mask-image: radial-gradient(ellipse 92% 92% at 50% 50%, #000 72%, transparent 100%);
-  filter: drop-shadow(0 0 10px rgba(56, 217, 245, 0.35));
+  filter: drop-shadow(0 0 14px rgba(56, 217, 245, 0.35));
   transition: transform 0.16s ease, filter 0.16s ease;
 }
 .brand-mark:hover .wp-logo-img {
@@ -628,28 +629,6 @@ textarea:focus {
   mask-image: radial-gradient(ellipse 72% 74% at 50% 34%, #000 18%, rgba(0, 0, 0, 0.42) 56%, transparent 92%);
   pointer-events: none;
   z-index: 0;
-}
-
-.viewport-brand-watermark {
-  position: absolute;
-  top: 10px;
-  left: 14px;
-  display: flex;
-  align-items: center;
-  opacity: 0.52;
-  pointer-events: none;
-  user-select: none;
-  z-index: 2;
-}
-
-.watermark-logo {
-  width: 112px;
-  height: 102px;
-  object-fit: contain;
-  mix-blend-mode: lighten;
-  -webkit-mask-image: radial-gradient(ellipse 84% 84% at 50% 50%, #000 58%, rgba(0, 0, 0, 0.55) 78%, transparent 100%);
-  mask-image: radial-gradient(ellipse 84% 84% at 50% 50%, #000 58%, rgba(0, 0, 0, 0.55) 78%, transparent 100%);
-  filter: drop-shadow(0 0 16px rgba(56, 217, 245, 0.22));
 }
 
 #viewport3d {
@@ -1200,9 +1179,9 @@ textarea:focus {
   .brand-group .divider-v { display: none; }
 
   .wp-logo-img {
-    height: 38px;
-    width: 42px;
-    border-radius: 10px;
+    height: 76px;
+    width: 84px;
+    border-radius: 18px;
   }
 
   .vehicle-pill {
@@ -1278,15 +1257,6 @@ textarea:focus {
     margin-left: 6px;
   }
 
-  .watermark-logo {
-    width: 64px;
-    height: 58px;
-  }
-  .viewport-brand-watermark {
-    top: 6px;
-    left: 8px;
-    opacity: 0.45;
-  }
   .viewport-bg-backdrop {
     width: 92%;
     height: 44%;

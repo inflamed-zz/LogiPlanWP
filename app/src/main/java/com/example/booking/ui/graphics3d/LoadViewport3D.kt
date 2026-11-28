@@ -365,19 +365,6 @@ fun LoadViewport3D(
                 )
             }
 
-            // Soft seamless WP LogiPlan emblem in top-left of 3D viewport
-            Image(
-                painter = painterResource(id = R.drawable.wp_logo),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                    .size(width = 84.dp, height = 76.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .alpha(0.48f)
-            )
-
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
