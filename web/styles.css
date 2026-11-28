@@ -1143,6 +1143,21 @@ textarea:focus {
   z-index: 90;
 }
 
+/* MOBILE TAB BAR (hidden on desktop) */
+.mobile-tab-bar {
+  display: none;
+}
+.mobile-fit-pill {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  padding: 2px 5px;
+  border-radius: 4px;
+  margin-left: 5px;
+}
+.mobile-fit-pill.ok { background: var(--accent-dim); color: var(--accent-bright); }
+.mobile-fit-pill.warn { background: var(--danger-dim); color: #fda4af; }
+
 /* RESPONSIVE */
 @media (max-width: 1180px) {
   .workspace {
@@ -1152,17 +1167,218 @@ textarea:focus {
 }
 
 @media (max-width: 920px) {
-  html, body { overflow: auto; }
-  .app-shell { height: auto; min-height: 100vh; }
+  html, body {
+    overflow-x: hidden;
+    overflow-y: auto;
+    height: auto;
+    max-width: 100%;
+  }
+
+  .app-shell {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  /* Compact 2-row mobile header that NEVER overflows horizontally */
+  .topbar {
+    flex-direction: column;
+    align-items: stretch;
+    height: auto;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .brand-group {
+    width: 100%;
+    gap: 8px;
+  }
+  .brand-group .divider-v { display: none; }
+
+  .wp-logo-img {
+    height: 38px;
+    width: 42px;
+    border-radius: 10px;
+  }
+
+  .vehicle-pill {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .pill-badge { display: none; }
+  .pill-name { font-size: 12px; }
+  .pill-dims { display: none; }
+
+  .topbar-actions {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 6px;
+    padding-bottom: 2px;
+  }
+  .topbar-actions::-webkit-scrollbar { display: none; }
+  .topbar-actions .btn {
+    padding: 6px 9px;
+    font-size: 11.5px;
+    flex-shrink: 0;
+  }
+
+  /* Stacked mobile workspace with 3D view on top + tabbed Cargo/Analytics below */
   .workspace {
     display: flex;
     flex-direction: column;
+    width: 100%;
+    max-width: 100%;
     overflow: visible;
   }
-  .viewport-stage { height: 62vh; min-height: 420px; order: 1; }
-  .panel-left { order: 2; border-right: none; border-top: 1px solid var(--border); }
-  .panel-right { order: 3; border-left: none; border-top: 1px solid var(--border); }
-  .topbar { flex-wrap: wrap; height: auto; padding: 10px 12px; }
+
+  .viewport-stage {
+    order: 1;
+    width: 100%;
+    height: 48dvh;
+    min-height: 310px;
+    max-height: 460px;
+  }
+
+  .viewport-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 7px 10px;
+    gap: 6px;
+  }
+
+  .camera-pills {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    padding: 2px;
+    gap: 2px;
+  }
+  .cam-btn {
+    padding: 5px 2px;
+    font-size: 11px;
+    text-align: center;
+  }
+
+  .viewport-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .viewport-actions .divider-v { display: none; }
+  #btnAutoPack {
+    flex: 1;
+    margin-left: 6px;
+  }
+
+  .watermark-logo {
+    width: 64px;
+    height: 58px;
+  }
+  .viewport-brand-watermark {
+    top: 6px;
+    left: 8px;
+    opacity: 0.45;
+  }
+  .viewport-bg-backdrop {
+    width: 92%;
+    height: 44%;
+    opacity: 0.2;
+  }
+  .viewport-hints { display: none; }
+
+  .pallet-inspector {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+    padding: 10px;
+  }
+
+  /* Mobile Tab Bar between 3D viewport and panels */
+  .mobile-tab-bar {
+    order: 2;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background: #070c16;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 15;
+  }
+  .mobile-tab {
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 11px 8px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .mobile-tab.active {
+    color: var(--accent-bright);
+    border-bottom-color: var(--accent);
+    background: rgba(56, 217, 245, 0.08);
+  }
+
+  .panel {
+    width: 100%;
+    max-width: 100%;
+    overflow: visible;
+    border: none;
+  }
+  .panel-left { order: 3; }
+  .panel-right { order: 3; }
+
+  .workspace[data-mobile-tab="left"] .panel-right { display: none; }
+  .workspace[data-mobile-tab="right"] .panel-left { display: none; }
+
+  /* Ensure grids & modals never exceed phone screen width */
+  .kpi-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .kpi-card {
+    padding: 8px 6px;
+    gap: 6px;
+  }
+  .fleet-grid,
+  .template-grid {
+    grid-template-columns: 1fr;
+  }
+  .modal-backdrop {
+    padding: 8px;
+    align-items: flex-end;
+  }
+  .modal-card,
+  .modal-card.wide {
+    max-width: 100%;
+    max-height: 88dvh;
+    border-radius: 16px 16px 10px 10px;
+  }
+  .order-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .toast {
+    width: calc(100% - 24px);
+    max-width: 360px;
+    text-align: center;
+    bottom: 14px;
+  }
 }
 
 /* PRINT / PDF LOAD PLAN */

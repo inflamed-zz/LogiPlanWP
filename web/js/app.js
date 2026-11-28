@@ -57,7 +57,69 @@ class LogiPlanWPApp {
     this._initColorPickers();
     this._bindUI();
     this._bindKeyboard();
+    this._initPwaAndMobile();
     this.repackAndRender();
+  }
+
+  _initPwaAndMobile() {
+    // 1. Register Service Worker for PWA installability & offline support
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    // 2. Capture Chrome/Edge/Android install prompt
+    this._deferredInstallPrompt = null;
+    const installBtn = $('btnInstallPwa');
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+    if (!isStandalone && isIos) {
+      installBtn.classList.remove('hidden');
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      this._deferredInstallPrompt = e;
+      if (!isStandalone) installBtn.classList.remove('hidden');
+    });
+
+    window.addEventListener('appinstalled', () => {
+      installBtn.classList.add('hidden');
+      this._deferredInstallPrompt = null;
+      this._toast('LogiPlanWP installed!');
+    });
+
+    installBtn.addEventListener('click', async () => {
+      if (this._deferredInstallPrompt) {
+        this._deferredInstallPrompt.prompt();
+        const choice = await this._deferredInstallPrompt.userChoice;
+        if (choice.outcome === 'accepted') {
+          installBtn.classList.add('hidden');
+        }
+        this._deferredInstallPrompt = null;
+      } else if (isIos) {
+        this._toast('On iPhone/iPad: tap Share (↑) → "Add to Home Screen"');
+      } else {
+        this._toast('Open browser menu (⋮) → "Install app" or "Add to Home screen"');
+      }
+    });
+
+    // 3. Mobile tab switcher (Cargo & Order vs Analytics & Booking)
+    const workspace = document.querySelector('.workspace');
+    workspace?.setAttribute('data-mobile-tab', 'left');
+    document.querySelectorAll('[data-mobile-panel]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const panel = btn.dataset.mobilePanel;
+        workspace?.setAttribute('data-mobile-tab', panel);
+        document.querySelectorAll('[data-mobile-panel]').forEach((b) =>
+          b.classList.toggle('active', b === btn)
+        );
+      });
+    });
+
+    window.addEventListener('orientationchange', () => {
+      setTimeout(() => this.renderer.resize(), 200);
+    });
   }
 
   // ---------------- CORE STATE & PACKING ----------------
@@ -265,9 +327,11 @@ class LogiPlanWPApp {
     const upgradeBanner = $('upgradeBanner');
     const unplacedList = $('unplacedList');
     const btnApplyUpgrade = $('btnApplyUpgrade');
+    const mobilePill = $('mobileFitPill');
 
     if (p.fitsCompletely && !p.isOverweight) {
       statusCard.className = 'status-card ok';
+      if (mobilePill) { mobilePill.className = 'mobile-fit-pill ok'; mobilePill.textContent = 'FITS'; }
       $('statusTitle').textContent = totalCount > 0 ? 'OPTIMAL LOAD — ALL FIT' : 'READY FOR CARGO';
       $('statusSubtitle').textContent =
         totalCount > 0
@@ -277,6 +341,10 @@ class LogiPlanWPApp {
       unplacedList.classList.add('hidden');
     } else {
       statusCard.className = 'status-card warn';
+      if (mobilePill) {
+        mobilePill.className = 'mobile-fit-pill warn';
+        mobilePill.textContent = p.isOverweight ? 'OVERWEIGHT' : `${p.unplacedPallets.length} OVERFLOW`;
+      }
       $('statusTitle').textContent = p.isOverweight
         ? 'OVERWEIGHT ALERT'
         : `OVERFLOW — ${p.unplacedPallets.length} UNPLACED`;
