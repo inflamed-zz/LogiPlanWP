@@ -11,6 +11,7 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.example.booking.data.model.ShipmentOrder
+import com.example.booking.data.model.VehicleObstacle
 import com.example.booking.data.model.VehicleSpec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,14 +36,57 @@ data class VehicleProfileEntity(
     val isCustomPreset: Boolean = false,
     val updatedAtMillis: Long = System.currentTimeMillis()
 ) {
-    fun toVehicleSpec(): VehicleSpec = VehicleSpec(
-        id = id,
-        name = name,
-        lengthCm = lengthCm,
-        widthCm = widthCm,
-        heightCm = heightCm,
-        maxPayloadKg = maxPayloadKg
-    )
+    fun toVehicleSpec(): VehicleSpec {
+        val isContainer = category.contains("Container", ignoreCase = true)
+        return when (id) {
+            "preset_car_trailer" -> VehicleSpec(
+                id = id, name = name, lengthCm = lengthCm, widthCm = widthCm, heightCm = heightCm,
+                maxPayloadKg = maxPayloadKg, doorHeightCm = 174.0, doorWidthCm = 146.0,
+                hasAxles = true, frontAxleLabel = "Tow Hitch", rearAxleLabel = "Trailer Axle",
+                frontAxlePosCm = -110.0, rearAxlePosCm = 165.0, frontAxleMaxKg = 75.0, rearAxleMaxKg = 750.0
+            )
+            "preset_van" -> VehicleSpec(
+                id = id, name = name, lengthCm = lengthCm, widthCm = widthCm, heightCm = heightCm,
+                maxPayloadKg = maxPayloadKg, doorHeightCm = 184.0, doorWidthCm = 156.0,
+                hasAxles = true, frontAxleLabel = "Front Axle", rearAxleLabel = "Rear Axle",
+                frontAxlePosCm = -130.0, rearAxlePosCm = 236.0, frontAxleMaxKg = 1650.0, rearAxleMaxKg = 2250.0,
+                obstacles = listOf(
+                    VehicleObstacle("wheel_arch_left", "Left Wheel Arch", 165.0, 0.0, 0.0, 92.0, 34.0, 21.5),
+                    VehicleObstacle("wheel_arch_right", "Right Wheel Arch", 165.0, 0.0, 156.5, 92.0, 34.0, 21.5)
+                )
+            )
+            "preset_20ft_container", "preset_40ft_std" -> VehicleSpec(
+                id = id, name = name, lengthCm = lengthCm, widthCm = widthCm, heightCm = heightCm,
+                maxPayloadKg = maxPayloadKg, doorHeightCm = 228.0, doorWidthCm = 234.0, hasAxles = false
+            )
+            "preset_40ft_hc" -> VehicleSpec(
+                id = id, name = name, lengthCm = lengthCm, widthCm = widthCm, heightCm = heightCm,
+                maxPayloadKg = maxPayloadKg, doorHeightCm = 258.0, doorWidthCm = 234.0, hasAxles = false
+            )
+            "preset_box_truck" -> VehicleSpec(
+                id = id, name = name, lengthCm = lengthCm, widthCm = widthCm, heightCm = heightCm,
+                maxPayloadKg = maxPayloadKg, doorHeightCm = 230.0, doorWidthCm = 240.0,
+                hasAxles = true, frontAxlePosCm = -45.0, rearAxlePosCm = 385.0,
+                frontAxleMaxKg = 3200.0, rearAxleMaxKg = 5200.0
+            )
+            "preset_std_trailer" -> VehicleSpec(
+                id = id, name = name, lengthCm = lengthCm, widthCm = widthCm, heightCm = heightCm,
+                maxPayloadKg = maxPayloadKg, doorHeightCm = 265.0, doorWidthCm = 244.0,
+                hasAxles = true, frontAxleLabel = "Kingpin", rearAxleLabel = "Rear Tridem",
+                frontAxlePosCm = 160.0, rearAxlePosCm = 930.0, frontAxleMaxKg = 12000.0, rearAxleMaxKg = 24000.0
+            )
+            "preset_mega_trailer" -> VehicleSpec(
+                id = id, name = name, lengthCm = lengthCm, widthCm = widthCm, heightCm = heightCm,
+                maxPayloadKg = maxPayloadKg, doorHeightCm = 295.0, doorWidthCm = 244.0,
+                hasAxles = true, frontAxleLabel = "Kingpin", rearAxleLabel = "Rear Tridem",
+                frontAxlePosCm = 160.0, rearAxlePosCm = 930.0, frontAxleMaxKg = 12000.0, rearAxleMaxKg = 24000.0
+            )
+            else -> VehicleSpec(
+                id = id, name = name, lengthCm = lengthCm, widthCm = widthCm, heightCm = heightCm,
+                maxPayloadKg = maxPayloadKg, hasAxles = !isContainer
+            )
+        }
+    }
 }
 
 @Entity(tableName = "pallet_templates")
@@ -216,7 +260,7 @@ abstract class TransportPlannerDatabase : RoomDatabase() {
                 lengthCm = 300.0,
                 widthCm = 150.0,
                 heightCm = 180.0,
-                maxPayloadKg = 1200.0,
+                maxPayloadKg = 650.0,
                 isCustomPreset = false
             ),
             VehicleProfileEntity(

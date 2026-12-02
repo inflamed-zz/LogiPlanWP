@@ -292,8 +292,16 @@ export class Viewport3DRenderer {
       this._drawCogOverlay(ctx, v, this.plan.axle, basis);
     }
 
+    // 5b. Interior Obstacles (e.g. Sprinter Wheel Arches)
+    if (Array.isArray(v.obstacles) && v.obstacles.length > 0) {
+      this._drawObstacles(ctx, v.obstacles, basis);
+    }
+
     // 6. Placed Pallets (Painter's depth sort from back to front)
-    const collidingSet = new Set(this.moveOutcome?.collidingWithIds || []);
+    const collidingSet = new Set([
+      ...(this.moveOutcome?.collidingWithIds || []),
+      ...(this.plan.invalidPalletIds || [])
+    ]);
     const invalidMovingId = this.moveOutcome && !this.moveOutcome.isValidPlacement
       ? this.moveOutcome.pallet.instanceId
       : null;
@@ -672,6 +680,41 @@ export class Viewport3DRenderer {
     }
   }
 
+  _drawObstacles(ctx, obstacles, basis) {
+    for (const obs of obstacles) {
+      const x0 = obs.x, x1 = obs.x + obs.lengthCm;
+      const y0 = obs.y, y1 = obs.y + obs.heightCm;
+      const z0 = obs.z, z1 = obs.z + obs.widthCm;
+
+      const faces = [
+        { n: [0, 1, 0], fill: 'rgba(100, 116, 139, 0.78)', pts: [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]] },
+        { n: [1, 0, 0], fill: 'rgba(71, 85, 105, 0.82)', pts: [[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]] },
+        { n: [-1, 0, 0], fill: 'rgba(51, 65, 85, 0.82)', pts: [[x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1]] },
+        { n: [0, 0, 1], fill: 'rgba(71, 85, 105, 0.82)', pts: [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]] },
+        { n: [0, 0, -1], fill: 'rgba(51, 65, 85, 0.82)', pts: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]] }
+      ];
+
+      for (const f of faces) {
+        const fc = [
+          (f.pts[0][0] + f.pts[2][0]) / 2,
+          (f.pts[0][1] + f.pts[2][1]) / 2,
+          (f.pts[0][2] + f.pts[2][2]) / 2
+        ];
+        if (vecDot(vecSub(basis.eye, fc), f.n) <= 0) continue;
+        const proj = f.pts.map((pt) => this._project(pt, basis));
+        ctx.beginPath();
+        ctx.moveTo(proj[0].sx, proj[0].sy);
+        for (let i = 1; i < 4; i++) ctx.lineTo(proj[i].sx, proj[i].sy);
+        ctx.closePath();
+        ctx.fillStyle = f.fill;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.72)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+    }
+  }
+
   _drawVehicleWireframe(ctx, v, basis) {
     const L = v.lengthCm, H = v.heightCm, W = v.widthCm;
     const pts = [
@@ -693,6 +736,27 @@ export class Viewport3DRenderer {
       ctx.lineTo(pts[b].sx, pts[b].sy);
       ctx.strokeStyle = isRearFrame ? 'rgba(56, 217, 245, 0.72)' : 'rgba(147, 173, 200, 0.52)';
       ctx.stroke();
+    }
+
+    // Rear Door Opening Clearance Bar (when doorHeightCm < interior heightCm)
+    if (v.doorHeightCm && v.doorHeightCm < H - 0.5) {
+      const dA = this._project([L, v.doorHeightCm, 0], basis);
+      const dB = this._project([L, v.doorHeightCm, W], basis);
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(dA.sx, dA.sy);
+      ctx.lineTo(dB.sx, dB.sy);
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.restore();
+
+      const mid = this._project([L, v.doorHeightCm + 6, W / 2], basis);
+      ctx.font = '700 9px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#fbbf24';
+      ctx.textAlign = 'center';
+      ctx.fillText(`DOOR ${Math.round(v.doorHeightCm)}cm`, mid.sx, mid.sy);
     }
   }
 
@@ -780,7 +844,10 @@ export class Viewport3DRenderer {
         const ray = this._screenToRay(sx, sy, basis);
         const planeHit = intersectRayHorizontalPlane(ray.origin, ray.dir, hit.pallet.y);
 
-        this.pointerMode = 'drag-pallet';
+        // Start in 'pending-drag-pallet' so tapping a pallet on mobile NEVER accidentally moves it
+        this.pointerMode = 'pending-drag-pallet';
+        this.dragDeadzonePx = e.pointerType === 'touch' ? 14 : 7;
+        this.dragStartScreen = { x: sx, y: sy };
         this.dragPalletInfo = {
           instanceId: hit.pallet.instanceId,
           startPalletX: hit.pallet.x,
@@ -789,7 +856,6 @@ export class Viewport3DRenderer {
           startPlaneX: planeHit ? planeHit[0] : hit.hitPoint[0],
           startPlaneZ: planeHit ? planeHit[2] : hit.hitPoint[2]
         };
-        this.canvas.classList.add('dragging-pallet');
         this.render();
       } else {
         this.pointerMode = 'orbit';
@@ -857,6 +923,15 @@ export class Viewport3DRenderer {
         return;
       }
 
+      if (this.pointerMode === 'pending-drag-pallet' && this.dragPalletInfo) {
+        const movedPx = Math.hypot(sx - this.dragStartScreen.x, sy - this.dragStartScreen.y);
+        if (movedPx < (this.dragDeadzonePx || 8)) return;
+        // Threshold crossed: begin real drag and capture pre-drag valid snapshot
+        this.pointerMode = 'drag-pallet';
+        this.canvas.classList.add('dragging-pallet');
+        this.callbacks.onDragStart?.(this.dragPalletInfo.instanceId);
+      }
+
       if (this.pointerMode === 'drag-pallet' && this.dragPalletInfo) {
         const basis = this._getCameraBasis();
         const ray = this._screenToRay(sx, sy, basis);
@@ -887,7 +962,9 @@ export class Viewport3DRenderer {
 
     const endPointer = (e) => {
       this.activePointers.delete(e.pointerId);
-      if (this.pointerMode === 'orbit' && !this.dragMoved) {
+      if (this.pointerMode === 'drag-pallet') {
+        this.callbacks.onDragEnd?.(this.dragPalletInfo?.instanceId || null);
+      } else if (this.pointerMode === 'orbit' && !this.dragMoved) {
         this.selectedPalletId = null;
         this.callbacks.onSelectPallet?.(null);
         this.render();

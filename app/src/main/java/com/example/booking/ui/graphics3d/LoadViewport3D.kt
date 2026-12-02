@@ -254,12 +254,13 @@ fun LoadViewport3D(
                     instanceId = id
                 ) ?: return@ViewportToolbar
 
-                val updatedPlaced = plan.placedPallets.map {
-                    if (it.instanceId == id) outcome.pallet else it
+                if (!outcome.isValidPlacement) {
+                    activeMoveOutcome = outcome
+                    return@ViewportToolbar
                 }
                 val updatedPlan = packer.recalculatePlan(
                     vehicle = plan.vehicle,
-                    placedPallets = updatedPlaced,
+                    placedPallets = outcome.updatedPlaced,
                     unplacedPallets = plan.unplacedPallets,
                     existingRecommendation = plan.upgradeRecommendation
                 )
@@ -289,12 +290,13 @@ fun LoadViewport3D(
                     rawZ = pallet.z,
                     snapThresholdCm = if (enableSnapping) 8.0 else 0.0
                 )
-                val updatedPlaced = plan.placedPallets.map {
-                    if (it.instanceId == pallet.instanceId) outcome.pallet else it
+                if (!outcome.isValidPlacement) {
+                    activeMoveOutcome = outcome
+                    return@ViewportToolbar
                 }
                 val updatedPlan = packer.recalculatePlan(
                     vehicle = plan.vehicle,
-                    placedPallets = updatedPlaced,
+                    placedPallets = outcome.updatedPlaced,
                     unplacedPallets = plan.unplacedPallets,
                     existingRecommendation = plan.upgradeRecommendation
                 )
@@ -459,12 +461,9 @@ fun LoadViewport3D(
                                         snapThresholdCm = if (currentSnapping) 8.0 else 0.0
                                     )
 
-                                    val updatedPlaced = currentPlan.placedPallets.map {
-                                        if (it.instanceId == activeId) outcome.pallet else it
-                                    }
                                     val updatedPlan = packer.recalculatePlan(
                                         vehicle = currentPlan.vehicle,
-                                        placedPallets = updatedPlaced,
+                                        placedPallets = outcome.updatedPlaced,
                                         unplacedPallets = currentPlan.unplacedPallets,
                                         existingRecommendation = currentPlan.upgradeRecommendation
                                     )

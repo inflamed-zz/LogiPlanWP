@@ -196,7 +196,7 @@
             <div class="inspector-meta mono" id="inspDims">120 × 80 × 125 cm • 450 kg</div>
             <div class="inspector-controls">
               <button id="btnRotatePallet" class="btn btn-xs btn-secondary" title="Rotate 90° (R)">↻ Rotate 90°</button>
-              <button id="btnToggleTier" class="btn btn-xs btn-secondary" title="Stack or Drop (S)">⇅ Stack / Drop</button>
+              <button id="btnToggleTier" class="btn btn-xs btn-secondary" title="Lift onto Stack / Drop to Floor (S)">⇅ Stack / Floor</button>
               <div class="nudge-pad">
                 <button class="icon-btn xs" data-nudge="x-" title="Move Front (←)">←</button>
                 <button class="icon-btn xs" data-nudge="x+" title="Move Rear (→)">→</button>
@@ -282,16 +282,16 @@
           <div class="metric-bars">
             <div class="metric-row">
               <div class="metric-head">
-                <span>Loading Meters (LDM)</span>
-                <span id="metricLdmText" class="mono">0.00 / 13.60 m (0%)</span>
+                <span>Loading Meters (LDM, 2.4m)</span>
+                <span id="metricLdmText" class="mono">0.00 / 14.05 LDM (0%)</span>
               </div>
               <div class="bar-track"><div id="barLdm" class="bar-fill"></div></div>
             </div>
 
             <div class="metric-row">
               <div class="metric-head">
-                <span>Floor Space Used</span>
-                <span id="metricAreaText" class="mono">0.0 / 33.7 m² (0%)</span>
+                <span>Floor Area &amp; Bed Length</span>
+                <span id="metricAreaText" class="mono">0.0 / 33.7 m² • 0.0m</span>
               </div>
               <div class="bar-track"><div id="barArea" class="bar-fill"></div></div>
             </div>
@@ -300,7 +300,7 @@
           <!-- Axle Load / CoG Balance -->
           <div class="axle-card">
             <div class="axle-head">
-              <span>Axle Load Balance</span>
+              <span id="axleCardTitle">Cargo Axle Load (Moment)</span>
               <span id="cogBadge" class="mono">CoG 50%</span>
             </div>
             <div class="axle-track">
@@ -311,6 +311,7 @@
               <span id="frontAxleText">Front: 0 kg (50%)</span>
               <span id="rearAxleText">Rear: 0 kg (50%)</span>
             </div>
+            <div id="axleFootnote" class="muted" style="font-size:9.5px;">Cargo weight share only (excludes empty vehicle tare weight).</div>
             <div id="axleWarning" class="axle-warning hidden"></div>
           </div>
         </section>
@@ -446,6 +447,9 @@
       </div>
       <div id="tab-tmpl-list" class="modal-body">
         <div id="templateLibraryList" class="template-grid"></div>
+        <div style="margin-top:12px;display:flex;justify-content:flex-end;">
+          <button id="btnRestoreDefaultTemplates" class="btn btn-xs btn-ghost">Restore Default Templates</button>
+        </div>
       </div>
       <div id="tab-tmpl-create" class="modal-body hidden">
         <form id="createTemplateForm" class="form-stack">
@@ -504,11 +508,12 @@
         <button class="icon-btn" data-close-modal="modalCsv">✕</button>
       </div>
       <div class="modal-body form-stack">
-        <p class="muted small-hint">Format per line: <code class="mono">Name, Length(cm), Width(cm), Height(cm), Weight(kg), Quantity, Stackable(true/false)</code></p>
-        <textarea id="csvTextarea" rows="7" class="mono">EU Pallet - Auto Parts, 120, 80, 125, 450, 8, true
-Industrial Crate - Gearboxes, 120, 100, 160, 850, 4, false
-Client X Oversized Crate, 200, 100, 180, 620, 2, false
-Fragile Optical Sensors, 120, 80, 90, 180, 4, false</textarea>
+        <p class="muted small-hint">Supports comma (<code>,</code>) and Swedish Excel semicolon (<code>;</code> + decimal comma). Header rows are skipped automatically.<br/>Columns: <code class="mono">Name, Length(cm), Width(cm), Height(cm), Weight(kg), Qty, Stackable, Fragile, MaxStackKg</code></p>
+        <textarea id="csvTextarea" rows="7" class="mono">Name;Length;Width;Height;Weight;Qty;Stackable;Fragile;MaxStackKg
+EU Pallet - Auto Parts;120;80;125;450;8;ja;nej;900
+Industrial Crate - Gearboxes;120;100;160;850;4;nej;nej;0
+Client X Oversized Crate;200;100;180;620;2;nej;nej;0
+Fragile Optical Sensors;120;80;90;180;4;nej;ja;0</textarea>
         <div id="csvError" class="form-error hidden"></div>
         <button id="btnRunCsvImport" class="btn btn-primary full-w">Import Cargo Lines</button>
       </div>
