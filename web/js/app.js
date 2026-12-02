@@ -1,5 +1,5 @@
 // ============================================================================
-// LogiPlanWP — Main Interactive Web Application Controller
+// LogiPlanWP — Main Interactive Web Application Controller (EN / SV i18n)
 // ============================================================================
 
 import {
@@ -10,6 +10,15 @@ import {
   normalizeVehicle,
   setStorageErrorHandler
 } from './data.js';
+import {
+  FLAG_SVG,
+  getLang,
+  initLanguage,
+  setLang,
+  t,
+  translateCategory,
+  translateVehicleName
+} from './i18n.js';
 import { LoadPacker3D, vehicleVolumeM3 } from './packer.js';
 import { Viewport3DRenderer } from './renderer3d.js';
 
@@ -17,7 +26,7 @@ const $ = (id) => document.getElementById(id);
 
 function stripCustomSuffix(name) {
   return String(name || 'Vehicle')
-    .replace(/\s*\((Custom|Modified)\)\s*/gi, ' ')
+    .replace(/\s*\((Custom|Modified|Anpassad|Ändrad)\)\s*/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -26,11 +35,6 @@ function generateOrderNumber() {
   return `ORD-${Math.floor(10000 + Math.random() * 89999)}`;
 }
 
-/**
- * Parses CSV text supporting both standard comma CSV and Swedish/European Excel CSV
- * (semicolon `;` delimiter + decimal comma `120,5`), skips header rows automatically,
- * strictly validates integer quantities, and parses Swedish/English booleans + Fragile + MaxStackKg.
- */
 export function parseCargoCsv(rawText) {
   const cleaned = String(rawText || '').replace(/^\uFEFF/, '');
   const rawLines = cleaned
@@ -39,10 +43,9 @@ export function parseCargoCsv(rawText) {
     .filter(Boolean);
 
   if (rawLines.length === 0) {
-    return { ok: false, error: 'CSV input is empty.' };
+    return { ok: false, error: t('csvEmpty') };
   }
 
-  // Detect delimiter from non-empty lines (prefer `;` when semicolons exist)
   const useSemicolon = rawLines.some((l) => l.includes(';'));
   const delimiter = useSemicolon ? ';' : ',';
 
@@ -90,10 +93,7 @@ export function parseCargoCsv(rawText) {
   for (let rowIdx = 0; rowIdx < rawLines.length; rowIdx++) {
     const parts = splitRow(rawLines[rowIdx]);
     if (parts.length < 6) {
-      return {
-        ok: false,
-        error: `Line ${rowIdx + 1}: expected at least 6 columns separated by "${delimiter}".`
-      };
+      return { ok: false, error: t('csvBadCols', { line: rowIdx + 1, delim: delimiter }) };
     }
 
     const [name, lRaw, wRaw, hRaw, wtRaw, qtyRaw, stackRaw, fragileRaw, maxStackRaw] = parts;
@@ -103,42 +103,27 @@ export function parseCargoCsv(rawText) {
     const wt = parseNum(wtRaw);
     const qty = parseNum(qtyRaw);
 
-    // Automatically skip header row if row 1 has non-numeric dimension/weight/qty cells
     if (rowIdx === 0 && [l, w, h, wt, qty].some((n) => !Number.isFinite(n))) {
       skippedHeader = true;
       continue;
     }
 
-    if (!name) {
-      return { ok: false, error: `Line ${rowIdx + 1}: cargo name is missing.` };
-    }
+    if (!name) return { ok: false, error: t('csvMissingName', { line: rowIdx + 1 }) };
     if (![l, w, h, wt].every((n) => Number.isFinite(n) && n > 0)) {
-      return {
-        ok: false,
-        error: `Line ${rowIdx + 1} ("${name}"): Length, Width, Height, and Weight must be positive numbers.`
-      };
+      return { ok: false, error: t('csvBadDims', { line: rowIdx + 1, name }) };
     }
     if (!Number.isFinite(qty) || !Number.isInteger(qty) || qty < 1) {
-      return {
-        ok: false,
-        error: `Line ${rowIdx + 1} ("${name}"): Quantity ("${qtyRaw}") must be a whole integer ≥ 1.`
-      };
+      return { ok: false, error: t('csvBadQty', { line: rowIdx + 1, name, val: qtyRaw }) };
     }
 
     const parsedStack = parseBool(stackRaw, true);
     if (parsedStack === null) {
-      return {
-        ok: false,
-        error: `Line ${rowIdx + 1} ("${name}"): Stackable ("${stackRaw}") must be true/false/ja/nej/1/0.`
-      };
+      return { ok: false, error: t('csvBadStack', { line: rowIdx + 1, name, val: stackRaw }) };
     }
 
     const parsedFragile = parseBool(fragileRaw, false);
     if (parsedFragile === null) {
-      return {
-        ok: false,
-        error: `Line ${rowIdx + 1} ("${name}"): Fragile ("${fragileRaw}") must be true/false/ja/nej/1/0.`
-      };
+      return { ok: false, error: t('csvBadFragile', { line: rowIdx + 1, name, val: fragileRaw }) };
     }
 
     const isFragile = Boolean(parsedFragile);
@@ -148,10 +133,7 @@ export function parseCargoCsv(rawText) {
     if (maxStackRaw !== undefined && maxStackRaw !== '') {
       const m = parseNum(maxStackRaw);
       if (!Number.isFinite(m) || m < 0) {
-        return {
-          ok: false,
-          error: `Line ${rowIdx + 1} ("${name}"): MaxStackKg ("${maxStackRaw}") must be a number ≥ 0.`
-        };
+        return { ok: false, error: t('csvBadMaxStack', { line: rowIdx + 1, name, val: maxStackRaw }) };
       }
       maxLoadOnTopKg = isStackable ? m : 0;
     }
@@ -171,15 +153,13 @@ export function parseCargoCsv(rawText) {
     });
   }
 
-  if (items.length === 0) {
-    return { ok: false, error: 'No cargo rows found after header.' };
-  }
-
+  if (items.length === 0) return { ok: false, error: t('csvNoRows') };
   return { ok: true, items, skippedHeader };
 }
 
 class LogiPlanWPApp {
   constructor() {
+    initLanguage();
     this.packer = new LoadPacker3D();
     setStorageErrorHandler((msg) => this._toast(msg, true));
 
@@ -232,7 +212,61 @@ class LogiPlanWPApp {
     this._bindUI();
     this._bindKeyboard();
     this._initPwaAndMobile();
+    this._applyLanguageToDom();
     this.repackAndRender();
+  }
+
+  _applyLanguageToDom() {
+    const lang = getLang();
+    document.documentElement.lang = lang;
+    document.title = t('pageTitle');
+
+    // Update flag button to show the CURRENT active language flag & code
+    const flagSlot = $('langFlagSlot');
+    const codeLbl = $('langCodeLabel');
+    if (flagSlot) flagSlot.innerHTML = FLAG_SVG[lang];
+    if (codeLbl) codeLbl.textContent = lang.toUpperCase();
+
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      el.textContent = t(el.dataset.i18n);
+    });
+    document.querySelectorAll('[data-i18n-html]').forEach((el) => {
+      el.innerHTML = t(el.dataset.i18nHtml);
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+      el.setAttribute('placeholder', t(el.dataset.i18nPlaceholder));
+    });
+  }
+
+  _toggleLanguage() {
+    const next = getLang() === 'en' ? 'sv' : 'en';
+    setLang(next);
+    this._applyLanguageToDom();
+
+    // Recompute dynamic localized strings (axle labels, upgrade recommendations, canvas labels)
+    if (this.plan) {
+      const rec = !this.plan.fitsCompletely || this.plan.isOverweight
+        ? this.packer.buildUpgradeRecommendation(
+            this.activeVehicle,
+            this.fleet,
+            this.cargoItems,
+            this.options,
+            this.plan.unplacedPallets
+          )
+        : null;
+      this.plan = this.packer.recalculatePlan(
+        this.activeVehicle,
+        this.plan.placedPallets,
+        this.plan.unplacedPallets,
+        rec,
+        this.options.allowStacking
+      );
+      this.renderer.setPlan(this.plan);
+      this._syncAllUI();
+      if (!$('modalFleet').classList.contains('hidden')) this._renderFleetModal();
+      if (!$('modalTemplates').classList.contains('hidden')) this._renderTemplatesModal();
+      if (!$('modalOrders').classList.contains('hidden')) this._renderOrdersModal();
+    }
   }
 
   _initPwaAndMobile() {
@@ -246,9 +280,7 @@ class LogiPlanWPApp {
       window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
     const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
 
-    if (!isStandalone && isIos) {
-      installBtn.classList.remove('hidden');
-    }
+    if (!isStandalone && isIos) installBtn.classList.remove('hidden');
 
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
@@ -259,7 +291,7 @@ class LogiPlanWPApp {
     window.addEventListener('appinstalled', () => {
       installBtn.classList.add('hidden');
       this._deferredInstallPrompt = null;
-      this._toast('LogiPlanWP installed!');
+      this._toast(t('toastInstalled'));
     });
 
     installBtn.addEventListener('click', async () => {
@@ -269,9 +301,9 @@ class LogiPlanWPApp {
         if (choice.outcome === 'accepted') installBtn.classList.add('hidden');
         this._deferredInstallPrompt = null;
       } else if (isIos) {
-        this._toast('On iPhone/iPad: tap Share (↑) → "Add to Home Screen"');
+        this._toast(t('toastIosInstall'));
       } else {
-        this._toast('Open browser menu (⋮) → "Install app" or "Add to Home screen"');
+        this._toast(t('toastMenuInstall'));
       }
     });
 
@@ -316,7 +348,7 @@ class LogiPlanWPApp {
       rawY,
       rawZ,
       snap,
-      true, // Auto-elevate onto stackable pallet when dragged over it!
+      true,
       this.options.allowStacking
     );
     if (!outcome) return;
@@ -338,8 +370,7 @@ class LogiPlanWPApp {
 
   _handleDragEnd() {
     if (this.lastMoveOutcome && !this.lastMoveOutcome.isValidPlacement && this._preDragPlaced) {
-      // Revert invalid drop back to last valid placement so invalid moves are NEVER saved!
-      const reason = this.lastMoveOutcome.validationErrors[0] || 'Invalid placement';
+      const reason = this.lastMoveOutcome.validationErrors[0] || t('inspInvalidFallback');
       this.plan = this.packer.recalculatePlan(
         this.activeVehicle,
         this._preDragPlaced,
@@ -353,7 +384,7 @@ class LogiPlanWPApp {
       this._renderAnalytics();
       this._renderInspector();
       this._renderManifest();
-      this._toast(`Move reverted: ${reason}`, true);
+      this._toast(t('toastMoveReverted', { reason }), true);
     } else if (this.lastMoveOutcome?.isValidPlacement) {
       this.hasManualEdits = true;
     }
@@ -373,24 +404,25 @@ class LogiPlanWPApp {
     if (!outcome.isValidPlacement) {
       this.lastMoveOutcome = outcome;
       this._renderInspector();
-      this._toast(`Cannot rotate: ${outcome.validationErrors[0] || 'Invalid placement'}`, true);
+      this._toast(t('toastCannotRotate', { reason: outcome.validationErrors[0] || '' }), true);
       return;
     }
+    this._commitValidOutcome(outcome);
+  }
 
-    this.hasManualEdits = true;
-    this.lastMoveOutcome = outcome;
-    this.plan = this.packer.recalculatePlan(
+  parkSelectedOutside() {
+    const p = this.plan?.placedPallets.find((x) => x.instanceId === this.selectedPalletId);
+    if (!p) return;
+    const outcome = this.packer.findOutsideParkSpot(
       this.activeVehicle,
-      outcome.updatedPlaced,
-      this.plan.unplacedPallets,
-      this.plan.upgradeRecommendation,
+      this.plan.placedPallets,
+      p.instanceId,
       this.options.allowStacking
     );
-    this.renderer.setMoveOutcome(outcome);
-    this.renderer.setPlan(this.plan);
-    this._renderAnalytics();
-    this._renderInspector();
-    this._renderManifest();
+    if (outcome?.isValidPlacement) {
+      this._commitValidOutcome(outcome);
+      this._toast(t('toastParkedOutside', { seq: p.sequenceNumber }));
+    }
   }
 
   toggleSelectedTier() {
@@ -398,7 +430,6 @@ class LogiPlanWPApp {
     if (!p) return;
 
     if (p.y > 0.5) {
-      // Drop to floor (Y = 0)
       const outcome = this.packer.proposeManualMove(
         this.activeVehicle,
         this.plan.placedPallets,
@@ -412,16 +443,15 @@ class LogiPlanWPApp {
       );
       if (outcome?.isValidPlacement) {
         this._commitValidOutcome(outcome);
-        this._toast(`Dropped #${p.sequenceNumber} to floor`);
+        this._toast(t('toastDroppedFloor', { seq: p.sequenceNumber }));
       } else {
-        this._toast(`Cannot drop to floor here: ${outcome?.validationErrors[0] || 'Space occupied'}`, true);
+        this._toast(t('toastCannotDrop', { reason: outcome?.validationErrors[0] || '' }), true);
       }
       return;
     }
 
-    // Lift onto nearest valid stackable base (works even if not currently overlapping!)
     if (!this.options.allowStacking) {
-      this._toast('Enable "Allow Stacking" first to lift pallets onto stacks.', true);
+      this._toast(t('toastEnableStacking'), true);
       return;
     }
     const outcome = this.packer.findNearestStackTarget(
@@ -432,9 +462,10 @@ class LogiPlanWPApp {
     );
     if (outcome?.isValidPlacement) {
       this._commitValidOutcome(outcome);
-      this._toast(`Stacked #${p.sequenceNumber} onto Tier ${(this.plan.placedPallets.find((x) => x.instanceId === p.instanceId)?.tier) || 2}`);
+      const updated = this.plan.placedPallets.find((x) => x.instanceId === p.instanceId);
+      this._toast(t('toastStackedOnto', { seq: p.sequenceNumber, tier: updated?.tier || 2 }));
     } else {
-      this._toast('No valid stackable pallet with enough height/weight capacity available.', true);
+      this._toast(t('toastNoStackBase'), true);
     }
   }
 
@@ -450,7 +481,7 @@ class LogiPlanWPApp {
       nx,
       p.y,
       nz,
-      0, // Exact nudge without snap fighting small step
+      0,
       false,
       this.options.allowStacking
     );
@@ -458,7 +489,7 @@ class LogiPlanWPApp {
     if (!outcome.isValidPlacement) {
       this.lastMoveOutcome = outcome;
       this._renderInspector();
-      this._toast(`Blocked: ${outcome.validationErrors[0] || 'Invalid placement'}`, true);
+      this._toast(t('toastBlocked', { reason: outcome.validationErrors[0] || '' }), true);
       return;
     }
     this._commitValidOutcome(outcome);
@@ -484,11 +515,13 @@ class LogiPlanWPApp {
   // ---------------- UI RENDERING ----------------
 
   _syncAllUI() {
-    $('topbarVehicleCategory').textContent = (this.activeVehicle.category || 'VEHICLE').toUpperCase();
-    $('topbarVehicleName').textContent = this.activeVehicle.name;
+    $('topbarVehicleCategory').textContent = translateCategory(this.activeVehicle.category).toUpperCase();
+    $('topbarVehicleName').textContent = translateVehicleName(this.activeVehicle);
     $('topbarVehicleDims').textContent =
       `${this.activeVehicle.lengthCm} × ${this.activeVehicle.widthCm} × ${this.activeVehicle.heightCm} cm` +
-      (this.activeVehicle.doorHeightCm < this.activeVehicle.heightCm ? ` (Door ${this.activeVehicle.doorHeightCm}cm)` : '');
+      (this.activeVehicle.doorHeightCm < this.activeVehicle.heightCm
+        ? ` (${t('doorShort')} ${this.activeVehicle.doorHeightCm}cm)`
+        : '');
     $('templateCountBadge').textContent = String(this.templates.length);
     $('orderCountBadge').textContent = String(this.savedOrders.length);
 
@@ -524,11 +557,11 @@ class LogiPlanWPApp {
   _renderCargoList() {
     const list = $('cargoList');
     const totalUnits = this.cargoItems.reduce((s, c) => s + (Math.floor(Number(c.quantity)) || 0), 0);
-    $('orderUnitsSummary').textContent = `(${totalUnits} units)`;
+    $('orderUnitsSummary').textContent = t('unitsCount', { n: totalUnits });
     list.innerHTML = '';
 
     if (this.cargoItems.length === 0) {
-      list.innerHTML = `<div class="muted" style="text-align:center;padding:24px 8px;">No pallets in order. Click <strong>+ Add Cargo</strong> or pick a template above.</div>`;
+      list.innerHTML = `<div class="muted" style="text-align:center;padding:24px 8px;">${t('emptyOrderMsg')}</div>`;
       return;
     }
 
@@ -536,10 +569,10 @@ class LogiPlanWPApp {
       const ruleClass = item.isFragile ? 'fragile' : item.isStackable ? 'stack' : 'nostack';
       const maxTop = Number(item.maxLoadOnTopKg ?? 0);
       const ruleText = item.isFragile
-        ? 'FRAGILE • TOP ONLY'
+        ? t('ruleFragile')
         : item.isStackable
-          ? (maxTop > 0 ? `STACKABLE ≤ ${maxTop}kg` : 'STACKABLE (0kg MAX)')
-          : 'NON-STACKABLE';
+          ? (maxTop > 0 ? t('ruleStackableMax', { kg: maxTop }) : t('ruleStackableZero'))
+          : t('ruleNonStackable');
 
       const card = document.createElement('div');
       card.className = 'cargo-card';
@@ -549,9 +582,9 @@ class LogiPlanWPApp {
             <span class="color-dot" style="background:${item.colorHex}"></span>
             <span class="cargo-name" title="${this._esc(item.name)}">${this._esc(item.name)}</span>
           </div>
-          <button class="del-btn" title="Remove">✕</button>
+          <button class="del-btn">✕</button>
         </div>
-        <div class="cargo-dims mono">${item.lengthCm}×${item.widthCm}×${item.heightCm} cm • ${item.weightKg} kg/ea</div>
+        <div class="cargo-dims mono">${item.lengthCm}×${item.widthCm}×${item.heightCm} cm • ${item.weightKg} ${t('perEach')}</div>
         <div class="cargo-bottom">
           <span class="rule-pill ${ruleClass}">${ruleText}</span>
           <div class="qty-stepper">
@@ -586,8 +619,10 @@ class LogiPlanWPApp {
     const p = this.plan;
     if (!p) return;
 
+    const loadedCount = p.loadedPallets?.length ?? p.placedPallets.length;
+    const stagedCount = p.stagedOutsidePallets?.length ?? 0;
     const totalCount = p.placedPallets.length + p.unplacedPallets.length;
-    $('placedRatioBadge').textContent = `${p.placedPallets.length} / ${totalCount} placed`;
+    $('placedRatioBadge').textContent = t('placedRatio', { placed: loadedCount, total: totalCount });
 
     const statusCard = $('statusCard');
     const upgradeBanner = $('upgradeBanner');
@@ -600,35 +635,45 @@ class LogiPlanWPApp {
 
     if (!hasProblem) {
       statusCard.className = 'status-card ok';
-      if (mobilePill) {
-        mobilePill.className = 'mobile-fit-pill ok';
-        mobilePill.textContent = 'FITS';
+      if (stagedCount > 0) {
+        if (mobilePill) {
+          mobilePill.className = 'mobile-fit-pill ok';
+          mobilePill.textContent = t('pillStaged', { n: stagedCount });
+        }
+        $('statusTitle').textContent = t('statusStagedTitle', { n: stagedCount });
+        $('statusSubtitle').textContent = t('statusStagedSub', { loaded: loadedCount, staged: stagedCount });
+      } else {
+        if (mobilePill) {
+          mobilePill.className = 'mobile-fit-pill ok';
+          mobilePill.textContent = t('pillFits');
+        }
+        $('statusTitle').textContent = totalCount > 0 ? t('statusOptimalTitle') : t('statusReadyTitle');
+        $('statusSubtitle').textContent =
+          totalCount > 0 ? t('statusOptimalSub', { n: loadedCount }) : t('statusReadySub');
       }
-      $('statusTitle').textContent = totalCount > 0 ? 'OPTIMAL LOAD — ALL FIT' : 'READY FOR CARGO';
-      $('statusSubtitle').textContent =
-        totalCount > 0
-          ? `All ${p.placedPallets.length} pallets fit safely within interior, door, wheel-arch, stack & weight limits.`
-          : 'Add pallets or pick a saved template to simulate 3D loading.';
       upgradeBanner.classList.add('hidden');
       unplacedList.classList.add('hidden');
     } else {
       statusCard.className = 'status-card warn';
       if (p.hasInvalidPlacements) {
-        if (mobilePill) { mobilePill.className = 'mobile-fit-pill warn'; mobilePill.textContent = 'INVALID'; }
-        $('statusTitle').textContent = 'INVALID PLACEMENT DETECTED';
+        if (mobilePill) { mobilePill.className = 'mobile-fit-pill warn'; mobilePill.textContent = t('pillInvalid'); }
+        $('statusTitle').textContent = t('statusInvalidTitle');
         $('statusSubtitle').textContent = p.placementErrors.slice(0, 2).join(' • ');
       } else if (p.isOverweight) {
-        if (mobilePill) { mobilePill.className = 'mobile-fit-pill warn'; mobilePill.textContent = 'OVERWEIGHT'; }
-        $('statusTitle').textContent = 'OVERWEIGHT ALERT';
-        $('statusSubtitle').textContent = `Placed cargo (${Math.round(p.totalWeightKg)} kg) exceeds vehicle limit (${Math.round(p.vehicle.maxPayloadKg)} kg).`;
+        if (mobilePill) { mobilePill.className = 'mobile-fit-pill warn'; mobilePill.textContent = t('pillOverweight'); }
+        $('statusTitle').textContent = t('statusOverweightTitle');
+        $('statusSubtitle').textContent = t('statusOverweightSub', {
+          kg: Math.round(p.totalWeightKg),
+          max: Math.round(p.vehicle.maxPayloadKg)
+        });
       } else if (!p.fitsCompletely) {
-        if (mobilePill) { mobilePill.className = 'mobile-fit-pill warn'; mobilePill.textContent = `${p.unplacedPallets.length} OVERFLOW`; }
-        $('statusTitle').textContent = `OVERFLOW — ${p.unplacedPallets.length} UNPLACED`;
-        $('statusSubtitle').textContent = `${p.unplacedPallets.length} pallet(s) staged outside rear door in red.`;
+        if (mobilePill) { mobilePill.className = 'mobile-fit-pill warn'; mobilePill.textContent = t('pillOverflow', { n: p.unplacedPallets.length }); }
+        $('statusTitle').textContent = t('statusOverflowTitle', { n: p.unplacedPallets.length });
+        $('statusSubtitle').textContent = t('statusOverflowSub', { n: p.unplacedPallets.length });
       } else if (p.axle.isAxleOverloaded) {
-        if (mobilePill) { mobilePill.className = 'mobile-fit-pill warn'; mobilePill.textContent = 'AXLE LIMIT'; }
-        $('statusTitle').textContent = 'AXLE LOAD LIMIT EXCEEDED';
-        $('statusSubtitle').textContent = p.axle.warningMessage || 'Redistribute heavy cargo to balance axle loads.';
+        if (mobilePill) { mobilePill.className = 'mobile-fit-pill warn'; mobilePill.textContent = t('pillAxle'); }
+        $('statusTitle').textContent = t('statusAxleTitle');
+        $('statusSubtitle').textContent = p.axle.warningMessage || t('statusAxleSub');
       }
 
       if (p.upgradeRecommendation && !p.fitsCompletely) {
@@ -636,11 +681,13 @@ class LogiPlanWPApp {
         $('upgradeMessage').textContent = p.upgradeRecommendation.message;
         if (p.upgradeRecommendation.recommendedVehicle) {
           btnApplyUpgrade.classList.remove('hidden');
-          btnApplyUpgrade.textContent = `Switch to ${p.upgradeRecommendation.recommendedVehicle.name}`;
+          btnApplyUpgrade.textContent = t('btnSwitchVehicle', {
+            name: translateVehicleName(p.upgradeRecommendation.recommendedVehicle)
+          });
           btnApplyUpgrade.onclick = () => {
             this.activeVehicle = normalizeVehicle(structuredClone(p.upgradeRecommendation.recommendedVehicle));
             this.repackAndRender();
-            this._toast(`Upgraded to ${this.activeVehicle.name}`);
+            this._toast(t('toastUpgraded', { name: translateVehicleName(this.activeVehicle) }));
           };
         } else {
           btnApplyUpgrade.classList.add('hidden');
@@ -670,28 +717,28 @@ class LogiPlanWPApp {
     $('kpiWtPct').textContent = `${Math.round(p.weightUtilizationPercent)}%`;
     $('kpiWtDetail').textContent = `${Math.round(p.totalWeightKg).toLocaleString()} / ${Math.round(p.vehicle.maxPayloadKg).toLocaleString()} kg`;
 
-    // Standard 2.4m LDM + Floor Area & Occupied Bed Length
     this._setBar('barLdm', p.loadingMeterPercent);
     $('metricLdmText').textContent = `${p.usedLoadingMeters.toFixed(2)} / ${p.maxLoadingMeters.toFixed(2)} LDM (${Math.round(p.loadingMeterPercent)}%)`;
 
     this._setBar('barArea', p.floorAreaPercent);
-    $('metricAreaText').textContent = `${p.floorAreaM2.toFixed(1)}/${p.totalAreaM2.toFixed(1)} m² • Len ${p.occupiedLengthM.toFixed(1)}/${p.maxLengthM.toFixed(1)}m`;
+    $('metricAreaText').textContent = `${p.floorAreaM2.toFixed(1)}/${p.totalAreaM2.toFixed(1)} m² • ${t('lenShort')} ${p.occupiedLengthM.toFixed(1)}/${p.maxLengthM.toFixed(1)}m`;
 
-    // Real Axle Load / ISO Container CoG
     const ax = p.axle;
-    $('cogBadge').textContent = `CoG ${ax.cogPercent.toFixed(0)}%`;
+    $('cogBadge').textContent = t('cogBadge', { pct: ax.cogPercent.toFixed(0) });
     $('cogMarker').style.left = `${Math.min(96, Math.max(4, ax.cogPercent))}%`;
 
     if (ax.hasAxles) {
-      $('axleCardTitle').textContent = 'Cargo Axle Load (Moment)';
+      $('axleCardTitle').textContent = t('axleTitleMoment');
       $('frontAxleText').textContent = `${ax.frontAxleLabel}: ${Math.round(ax.frontAxleKg).toLocaleString()} / ${ax.frontAxleMaxKg.toLocaleString()} kg`;
       $('rearAxleText').textContent = `${ax.rearAxleLabel}: ${Math.round(ax.rearAxleKg).toLocaleString()} / ${ax.rearAxleMaxKg.toLocaleString()} kg`;
-      $('axleFootnote').textContent = 'Moment calc from wheelbase/kingpin (cargo weight share; verify vehicle tare).';
+      $('axleFootnote').textContent = t('axleNoteMoment');
     } else {
-      $('axleCardTitle').textContent = 'Container CoG Balance';
-      $('frontAxleText').textContent = `Longitudinal CoG: ${ax.cogPercent.toFixed(1)}%`;
-      $('rearAxleText').textContent = `Lateral offset: ${ax.lateralOffsetPercent >= 0 ? '+' : ''}${ax.lateralOffsetPercent.toFixed(1)}%`;
-      $('axleFootnote').textContent = 'ISO shipping container (no axles; target CoG 40%–60% length).';
+      $('axleCardTitle').textContent = t('axleTitleContainer');
+      $('frontAxleText').textContent = t('containerLongCog', { pct: ax.cogPercent.toFixed(1) });
+      $('rearAxleText').textContent = t('containerLatOffset', {
+        pct: `${ax.lateralOffsetPercent >= 0 ? '+' : ''}${ax.lateralOffsetPercent.toFixed(1)}`
+      });
+      $('axleFootnote').textContent = t('axleNoteContainer');
     }
 
     const warnEl = $('axleWarning');
@@ -721,12 +768,16 @@ class LogiPlanWPApp {
     const list = $('manifestList');
     list.innerHTML = '';
     if (!this.plan || this.plan.placedPallets.length === 0) {
-      list.innerHTML = `<div class="muted small-hint" style="padding:8px 0;">No placed pallets yet.</div>`;
+      list.innerHTML = `<div class="muted small-hint" style="padding:8px 0;">${t('noPlacedPallets')}</div>`;
       return;
     }
 
     for (const p of this.plan.placedPallets) {
-      const tierLabel = p.tier <= 1 ? 'FLOOR' : `TIER ${p.tier}`;
+      const locLabel = p.isOutsideVehicle
+        ? t('stagedBadge')
+        : p.tier <= 1
+          ? t('tierFloorUpper')
+          : t('tierNUpper', { n: p.tier });
       const row = document.createElement('div');
       row.className = `manifest-row ${p.instanceId === this.selectedPalletId ? 'selected' : ''}`;
       row.innerHTML = `
@@ -735,7 +786,7 @@ class LogiPlanWPApp {
           <strong class="mono">#${p.sequenceNumber}</strong>
           <span class="manifest-name">${this._esc(p.name)}</span>
         </div>
-        <span class="mono muted" style="font-size:10px;">${tierLabel} • ${Math.round(p.weightKg)}kg</span>
+        <span class="mono muted" style="font-size:10px;${p.isOutsideVehicle ? 'color:#38d9f5;' : ''}">${locLabel} • ${Math.round(p.weightKg)}kg</span>
       `;
       row.addEventListener('click', () => {
         this.selectedPalletId = p.instanceId;
@@ -753,10 +804,10 @@ class LogiPlanWPApp {
     const p = this.plan?.placedPallets.find((x) => x.instanceId === this.selectedPalletId);
 
     if (this.lastMoveOutcome && !this.lastMoveOutcome.isValidPlacement && this.lastMoveOutcome.validationErrors.length) {
-      warnBanner.textContent = `Placement Warning: ${this.lastMoveOutcome.validationErrors.join(' • ')}`;
+      warnBanner.textContent = t('warningPrefix') + this.lastMoveOutcome.validationErrors.join(' • ');
       warnBanner.classList.remove('hidden');
     } else if (this.plan?.hasInvalidPlacements && this.plan.placementErrors.length) {
-      warnBanner.textContent = `Invalid Plan: ${this.plan.placementErrors.join(' • ')}`;
+      warnBanner.textContent = t('invalidPlanPrefix') + this.plan.placementErrors.join(' • ');
       warnBanner.classList.remove('hidden');
     } else {
       warnBanner.classList.add('hidden');
@@ -772,25 +823,38 @@ class LogiPlanWPApp {
     $('inspTitle').textContent = `#${p.sequenceNumber} ${p.name}`;
     const badge = $('inspRuleBadge');
     badge.className = `rule-pill ${p.isFragile ? 'fragile' : p.isStackable ? 'stack' : 'nostack'}`;
-    badge.textContent = p.isFragile ? 'FRAGILE' : p.isStackable ? `MAX ${Math.round(p.maxLoadOnTopKg)}KG` : 'NO-STACK';
+    badge.textContent = p.isFragile
+      ? t('pdfFragile')
+      : p.isStackable
+        ? `MAX ${Math.round(p.maxLoadOnTopKg)}KG`
+        : t('ruleNonStackable');
 
-    $('inspCoords').textContent = `X: ${Math.round(p.x)} cm • Y: ${Math.round(p.y)} cm (${p.tier <= 1 ? 'Floor' : 'Tier ' + p.tier}) • Z: ${Math.round(p.z)} cm`;
-    $('inspDims').textContent = `${Math.round(p.lengthCm)} × ${Math.round(p.widthCm)} × ${Math.round(p.heightCm)} cm • ${Math.round(p.weightKg)} kg${p.isRotated ? ' (Rotated 90°)' : ''}`;
-    $('btnToggleTier').textContent = p.y > 0.5 ? '↓ Drop Floor' : '↑ Lift Stack';
+    const locText = p.isOutsideVehicle
+      ? t('stagedBadge')
+      : p.tier <= 1
+        ? t('tierFloor')
+        : t('tierN', { n: p.tier });
+    $('inspCoords').textContent = `X: ${Math.round(p.x)} cm • Y: ${Math.round(p.y)} cm (${locText}) • Z: ${Math.round(p.z)} cm`;
+    $('inspDims').textContent = `${Math.round(p.lengthCm)} × ${Math.round(p.widthCm)} × ${Math.round(p.heightCm)} cm • ${Math.round(p.weightKg)} kg${p.isRotated ? t('rotatedNote') : ''}`;
+    $('btnToggleTier').textContent = p.y > 0.5 ? t('btnDropFloor') : t('btnLiftStack');
+    $('btnParkOutside').classList.toggle('hidden', Boolean(p.isOutsideVehicle));
 
     const st = $('inspStatus');
     if (this.lastMoveOutcome && !this.lastMoveOutcome.isValidPlacement) {
       st.className = 'inspector-status error';
-      st.textContent = this.lastMoveOutcome.validationErrors[0] || 'Invalid placement (will revert on release)';
+      st.textContent = this.lastMoveOutcome.validationErrors[0] || t('inspInvalidFallback');
+    } else if (p.isOutsideVehicle) {
+      st.className = 'inspector-status';
+      st.textContent = t('inspParkedOutside');
     } else if (this.lastMoveOutcome?.snappedToPalletId) {
       st.className = 'inspector-status';
-      st.textContent = '✓ Auto-elevated & snapped onto stackable base';
+      st.textContent = t('inspSnappedStack');
     } else if (this.lastMoveOutcome?.snappedToFloor) {
       st.className = 'inspector-status';
-      st.textContent = '✓ Snapped to vehicle floor (Y = 0)';
+      st.textContent = t('inspSnappedFloor');
     } else {
       st.className = 'inspector-status';
-      st.textContent = 'Drag onto stackable cargo to lift • R rotates 90°';
+      st.textContent = t('inspDefault');
     }
   }
 
@@ -800,6 +864,11 @@ class LogiPlanWPApp {
       tip.classList.add('hidden');
       return;
     }
+    const loc = pallet.isOutsideVehicle
+      ? t('stagedBadge')
+      : pallet.tier <= 1
+        ? t('tierFloorUpper')
+        : t('tierNUpper', { n: pallet.tier });
     tip.classList.remove('hidden');
     tip.style.left = `${Math.min(this.renderer.width - 245, sx + 14)}px`;
     tip.style.top = `${Math.max(10, sy - 14)}px`;
@@ -810,7 +879,7 @@ class LogiPlanWPApp {
       </div>
       <div class="mono muted" style="font-size:10.5px;">
         ${Math.round(pallet.lengthCm)}×${Math.round(pallet.widthCm)}×${Math.round(pallet.heightCm)} cm • ${Math.round(pallet.weightKg)} kg<br/>
-        ${pallet.tier <= 1 ? 'FLOOR' : 'TIER ' + pallet.tier} • Pos: (${Math.round(pallet.x)}, ${Math.round(pallet.y)}, ${Math.round(pallet.z)}) cm
+        ${loc} • (${Math.round(pallet.x)}, ${Math.round(pallet.y)}, ${Math.round(pallet.z)}) cm
       </div>
     `;
   }
@@ -839,7 +908,7 @@ class LogiPlanWPApp {
       });
     }
     this.repackAndRender();
-    this._toast(`Added ${addQty}× ${tmpl.name}`);
+    this._toast(t('toastAddedCargo', { qty: addQty, name: tmpl.name }));
   }
 
   _openModal(id) {
@@ -859,27 +928,28 @@ class LogiPlanWPApp {
     grid.innerHTML = '';
     for (const v of this.fleet) {
       const isSelected = !this.activeVehicle.isCustomOverride && v.id === this.activeVehicle.id;
-      const obsNote = v.obstacles?.length ? ` • Wheel arches (135cm clear)` : '';
-      const doorNote = v.doorHeightCm < v.heightCm ? ` • Door H ${v.doorHeightCm}cm` : '';
+      const obsNote = v.obstacles?.length ? t('wheelArchNote') : '';
+      const doorNote = v.doorHeightCm < v.heightCm ? t('doorHNote', { cm: v.doorHeightCm }) : '';
+      const vName = translateVehicleName(v);
       const card = document.createElement('div');
       card.className = `fleet-card ${isSelected ? 'active' : ''}`;
       card.innerHTML = `
         <div class="card-head-row">
-          <span class="pill-badge">${this._esc(v.category)}</span>
+          <span class="pill-badge">${this._esc(translateCategory(v.category))}</span>
           <div style="display:flex;align-items:center;gap:6px;">
-            ${isSelected ? '<span class="accent-text small-hint">● ACTIVE</span>' : ''}
-            ${!v.isPreset ? '<button class="del-btn" title="Delete custom vehicle">✕</button>' : ''}
+            ${isSelected ? `<span class="accent-text small-hint">${t('activeBadge')}</span>` : ''}
+            ${!v.isPreset ? '<button class="del-btn">✕</button>' : ''}
           </div>
         </div>
-        <strong>${this._esc(v.name)}</strong>
+        <strong>${this._esc(vName)}</strong>
         <div class="mono muted" style="font-size:11px;">${v.lengthCm} × ${v.widthCm} × ${v.heightCm} cm${doorNote}${obsNote}</div>
         <div class="mono" style="font-size:11px;color:#cbd5e1;">
-          ${vehicleVolumeM3(v).toFixed(1)} m³ • Max ${v.maxPayloadKg.toLocaleString()} kg
+          ${vehicleVolumeM3(v).toFixed(1)} m³ • ${t('maxKgNote', { kg: v.maxPayloadKg.toLocaleString() })}
         </div>
       `;
       card.querySelector('.del-btn')?.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (!window.confirm(`Delete custom vehicle "${v.name}"?`)) return;
+        if (!window.confirm(t('confirmDeleteVehicle', { name: vName }))) return;
         this.fleet = this.fleet.filter((x) => x.id !== v.id);
         Storage.saveFleet(this.fleet);
         this._renderFleetModal();
@@ -889,7 +959,7 @@ class LogiPlanWPApp {
         this.activeVehicle.isCustomOverride = false;
         this.repackAndRender();
         this._closeModal('modalFleet');
-        this._toast(`Switched vehicle to ${v.name}`);
+        this._toast(t('toastSwitchedVehicle', { name: translateVehicleName(this.activeVehicle) }));
       });
       grid.appendChild(card);
     }
@@ -899,34 +969,39 @@ class LogiPlanWPApp {
     const list = $('templateLibraryList');
     list.innerHTML = '';
     if (this.templates.length === 0) {
-      list.innerHTML = `<div class="muted" style="grid-column:1/-1;text-align:center;padding:24px;">No saved templates. Create one in the tab above or click <strong>Restore Default Templates</strong>.</div>`;
+      list.innerHTML = `<div class="muted" style="grid-column:1/-1;text-align:center;padding:24px;">${t('emptyTemplates')}</div>`;
       return;
     }
-    for (const t of this.templates) {
-      const maxTop = Number(t.maxLoadOnTopKg ?? 0);
+    for (const tItem of this.templates) {
+      const maxTop = Number(tItem.maxLoadOnTopKg ?? 0);
+      const ruleStr = tItem.isFragile
+        ? t('lblFragileTopOnly')
+        : tItem.isStackable
+          ? t('ruleStackableMax', { kg: maxTop })
+          : t('ruleNonStackable');
       const card = document.createElement('div');
       card.className = 'tmpl-card';
       card.innerHTML = `
         <div class="card-head-row">
           <div style="display:flex;align-items:center;gap:7px;">
-            <span class="color-dot" style="background:${t.colorHex}"></span>
-            <strong>${this._esc(t.name)}</strong>
+            <span class="color-dot" style="background:${tItem.colorHex}"></span>
+            <strong>${this._esc(tItem.name)}</strong>
           </div>
-          <button class="del-btn" title="Delete template">✕</button>
+          <button class="del-btn">✕</button>
         </div>
-        <div class="mono muted" style="font-size:11px;">${t.lengthCm}×${t.widthCm}×${t.heightCm} cm • ${t.weightKg} kg • ${t.isFragile ? 'Fragile (Top-Only)' : t.isStackable ? `Stackable ≤ ${maxTop}kg` : 'Non-Stackable'}</div>
-        ${t.notes ? `<div class="muted small-hint">${this._esc(t.notes)}</div>` : ''}
-        <button class="btn btn-xs btn-primary" style="margin-top:4px;">+ Add ${t.defaultQuantity || 1}× to Order</button>
+        <div class="mono muted" style="font-size:11px;">${tItem.lengthCm}×${tItem.widthCm}×${tItem.heightCm} cm • ${tItem.weightKg} kg • ${ruleStr}</div>
+        ${tItem.notes ? `<div class="muted small-hint">${this._esc(tItem.notes)}</div>` : ''}
+        <button class="btn btn-xs btn-primary" style="margin-top:4px;">${t('btnAddNToOrder', { n: tItem.defaultQuantity || 1 })}</button>
       `;
       card.querySelector('.btn').addEventListener('click', (e) => {
         e.stopPropagation();
-        this._addCargoFromTemplate(t, t.defaultQuantity || 1);
+        this._addCargoFromTemplate(tItem, tItem.defaultQuantity || 1);
         this._closeModal('modalTemplates');
       });
       card.querySelector('.del-btn').addEventListener('click', (e) => {
         e.stopPropagation();
-        if (!window.confirm(`Delete template "${t.name}"?`)) return;
-        this.templates = this.templates.filter((x) => x.id !== t.id);
+        if (!window.confirm(t('confirmDeleteTemplate', { name: tItem.name }))) return;
+        this.templates = this.templates.filter((x) => x.id !== tItem.id);
         Storage.saveTemplates(this.templates);
         this._renderTemplatesModal();
         this._syncAllUI();
@@ -939,7 +1014,7 @@ class LogiPlanWPApp {
     const list = $('savedOrdersList');
     list.innerHTML = '';
     if (this.savedOrders.length === 0) {
-      list.innerHTML = `<div class="muted" style="text-align:center;padding:28px;">No saved bookings yet. Click <strong>Save Transport Booking</strong> in the right panel.</div>`;
+      list.innerHTML = `<div class="muted" style="text-align:center;padding:28px;">${t('emptyOrders')}</div>`;
       return;
     }
 
@@ -957,29 +1032,33 @@ class LogiPlanWPApp {
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
             <span class="pill-badge">${this._esc(ord.orderNumber)}</span>
             <strong>${this._esc(ord.clientName)}</strong>
-            ${ord.hasInvalidPlacements ? '<span class="rule-pill fragile">INVALID</span>' : ord.isOverflow || ord.isOverweight ? '<span class="rule-pill fragile">OVERFLOW/WT</span>' : '<span class="rule-pill stack">FITS</span>'}
-            ${ord.hasManualEdits ? '<span class="rule-pill nostack">MANUAL LAYOUT</span>' : ''}
+            ${ord.hasInvalidPlacements ? `<span class="rule-pill fragile">${t('badgeInvalid')}</span>` : ord.isOverflow || ord.isOverweight ? `<span class="rule-pill fragile">${t('badgeOverflowWt')}</span>` : `<span class="rule-pill stack">${t('pillFits')}</span>`}
+            ${ord.hasManualEdits ? `<span class="rule-pill nostack">${t('badgeManualLayout')}</span>` : ''}
           </div>
           <div class="muted small-hint">
-            ${this._esc(ord.vehicle.name)} • Placed ${placedCount}/${orderedCount} pallets${unplacedCount > 0 ? ` (${unplacedCount} unplaced)` : ''} • ${placedVol.toFixed(1)} m³ • ${Math.round(placedWt).toLocaleString()} kg placed
+            ${this._esc(t('orderSummaryLine', {
+              vehicle: translateVehicleName(ord.vehicle),
+              placed: placedCount,
+              ordered: orderedCount,
+              unplaced: unplacedCount > 0 ? t('orderUnplacedSuffix', { n: unplacedCount }) : '',
+              vol: placedVol.toFixed(1),
+              wt: Math.round(placedWt).toLocaleString()
+            }))}
           </div>
-          <div class="muted" style="font-size:10px;">Saved ${new Date(ord.createdAt).toLocaleString()}</div>
+          <div class="muted" style="font-size:10px;">${t('savedAt', { date: new Date(ord.createdAt).toLocaleString() })}</div>
         </div>
         <div class="inline-btns">
-          <button class="btn btn-sm btn-primary btn-load">Load Plan</button>
-          <button class="icon-btn xs btn-del" title="Delete">✕</button>
+          <button class="btn btn-sm btn-primary btn-load">${t('btnLoadPlan')}</button>
+          <button class="icon-btn xs btn-del">✕</button>
         </div>
       `;
       card.querySelector('.btn-load').addEventListener('click', () => {
         this.activeVehicle = normalizeVehicle(structuredClone(ord.vehicle));
         this.cargoItems = structuredClone(ord.cargoItems || []);
         this.activeOrderNumber = ord.orderNumber;
-        if (ord.options) {
-          this.options = { ...this.options, ...ord.options };
-        }
+        if (ord.options) this.options = { ...this.options, ...ord.options };
         $('clientNameInput').value = ord.clientName;
 
-        // Preserve exact saved manual placement instead of auto-repacking!
         if (Array.isArray(ord.placedPallets)) {
           this.hasManualEdits = Boolean(ord.hasManualEdits);
           this.lastMoveOutcome = null;
@@ -1007,10 +1086,14 @@ class LogiPlanWPApp {
           this.repackAndRender();
         }
         this._closeModal('modalOrders');
-        this._toast(`Loaded booking ${ord.orderNumber}${ord.hasManualEdits ? ' (manual layout restored)' : ''}`);
+        this._toast(
+          ord.hasManualEdits
+            ? t('toastLoadedManual', { ord: ord.orderNumber })
+            : t('toastLoadedBooking', { ord: ord.orderNumber })
+        );
       });
       card.querySelector('.btn-del').addEventListener('click', () => {
-        if (!window.confirm(`Delete saved booking ${ord.orderNumber} (${ord.clientName})?`)) return;
+        if (!window.confirm(t('confirmDeleteOrder', { ord: ord.orderNumber, client: ord.clientName }))) return;
         this.savedOrders = this.savedOrders.filter((o) => o.id !== ord.id);
         Storage.saveOrders(this.savedOrders);
         this._renderOrdersModal();
@@ -1022,11 +1105,11 @@ class LogiPlanWPApp {
 
   _populateAddCargoTemplates() {
     const sel = $('acTemplateSelect');
-    sel.innerHTML = `<option value="">— Custom Dimensions —</option>`;
-    for (const t of this.templates) {
+    sel.innerHTML = `<option value="">${t('optCustomDims')}</option>`;
+    for (const tmpl of this.templates) {
       const opt = document.createElement('option');
-      opt.value = t.id;
-      opt.textContent = `${t.name} (${t.lengthCm}×${t.widthCm}×${t.heightCm} cm, ${t.weightKg} kg)`;
+      opt.value = tmpl.id;
+      opt.textContent = `${tmpl.name} (${tmpl.lengthCm}×${tmpl.widthCm}×${tmpl.heightCm} cm, ${tmpl.weightKg} kg)`;
       sel.appendChild(opt);
     }
   }
@@ -1058,10 +1141,11 @@ class LogiPlanWPApp {
     const p = this.plan;
     if (!p) return;
     const v = p.vehicle;
+    const loaded = p.loadedPallets || p.placedPallets;
+    const staged = p.stagedOutsidePallets || [];
     const client = $('clientNameInput').value.trim() || 'Standard Client';
     const orderNo = this.activeOrderNumber || generateOrderNumber();
 
-    // True uniform aspect-ratio scaling (ZERO distortion for Sprinter vans or trailers!)
     const maxW = 680;
     const topScale = Math.min(maxW / v.lengthCm, 210 / v.widthCm);
     const topW = Math.round(v.lengthCm * topScale);
@@ -1069,13 +1153,12 @@ class LogiPlanWPApp {
 
     const obsRectsTop = (v.obstacles || [])
       .map(
-        (obs) => `
-      <rect x="${(obs.x * topScale).toFixed(1)}" y="${(obs.z * topScale).toFixed(1)}" width="${(obs.lengthCm * topScale).toFixed(1)}" height="${(obs.widthCm * topScale).toFixed(1)}" fill="#64748b" fill-opacity="0.7" stroke="#d97706" stroke-width="1"/>
-    `
+        (obs) =>
+          `<rect x="${(obs.x * topScale).toFixed(1)}" y="${(obs.z * topScale).toFixed(1)}" width="${(obs.lengthCm * topScale).toFixed(1)}" height="${(obs.widthCm * topScale).toFixed(1)}" fill="#64748b" fill-opacity="0.7" stroke="#d97706" stroke-width="1"/>`
       )
       .join('');
 
-    const topRects = p.placedPallets
+    const topRects = loaded
       .map(
         (pal) => `
       <rect x="${(pal.x * topScale).toFixed(1)}" y="${(pal.z * topScale).toFixed(1)}" width="${(pal.lengthCm * topScale).toFixed(1)}" height="${(pal.widthCm * topScale).toFixed(1)}" fill="${pal.colorHex}" fill-opacity="0.82" stroke="#0f172a" stroke-width="1"/>
@@ -1091,10 +1174,10 @@ class LogiPlanWPApp {
     const doorLineSide =
       v.doorHeightCm < v.heightCm
         ? `<line x1="0" y1="${(sideH - v.doorHeightCm * sideScale).toFixed(1)}" x2="${sideW}" y2="${(sideH - v.doorHeightCm * sideScale).toFixed(1)}" stroke="#d97706" stroke-width="1.2" stroke-dasharray="5,4"/>
-           <text x="${sideW - 4}" y="${(sideH - v.doorHeightCm * sideScale - 3).toFixed(1)}" font-size="8" font-weight="700" fill="#b45309" text-anchor="end">Door Max ${v.doorHeightCm} cm</text>`
+           <text x="${sideW - 4}" y="${(sideH - v.doorHeightCm * sideScale - 3).toFixed(1)}" font-size="8" font-weight="700" fill="#b45309" text-anchor="end">${t('pdfDoorMax', { cm: v.doorHeightCm })}</text>`
         : '';
 
-    const sideRects = p.placedPallets
+    const sideRects = loaded
       .map(
         (pal) => `
       <rect x="${(pal.x * sideScale).toFixed(1)}" y="${(sideH - (pal.y + pal.heightCm) * sideScale).toFixed(1)}" width="${(pal.lengthCm * sideScale).toFixed(1)}" height="${(pal.heightCm * sideScale).toFixed(1)}" fill="${pal.colorHex}" fill-opacity="0.82" stroke="#0f172a" stroke-width="1"/>
@@ -1104,16 +1187,18 @@ class LogiPlanWPApp {
       .join('');
 
     const statusBadge = p.hasInvalidPlacements
-      ? 'INVALID PLACEMENT'
+      ? t('pdfStatusInvalid')
       : p.isOverweight
-        ? 'OVERWEIGHT'
+        ? t('pdfStatusOverweight')
         : !p.fitsCompletely
-          ? `OVERFLOW (${p.unplacedPallets.length})`
+          ? t('pdfStatusOverflow', { n: p.unplacedPallets.length })
           : p.axle.isAxleOverloaded
-            ? 'AXLE LIMIT WARNING'
-            : 'ALL FIT';
+            ? t('pdfStatusAxle')
+            : staged.length > 0
+              ? t('pdfStatusStaged', { n: staged.length })
+              : t('pdfStatusAllFit');
 
-    const rows = p.placedPallets
+    const rows = loaded
       .map(
         (pal) => `
       <tr>
@@ -1121,22 +1206,34 @@ class LogiPlanWPApp {
         <td><strong>#${pal.sequenceNumber}</strong></td>
         <td>${this._esc(pal.name)}</td>
         <td>${Math.round(pal.lengthCm)} × ${Math.round(pal.widthCm)} × ${Math.round(pal.heightCm)} cm</td>
-        <td>${pal.tier <= 1 ? 'Floor' : 'Tier ' + pal.tier} • (${Math.round(pal.x)}, ${Math.round(pal.y)}, ${Math.round(pal.z)})</td>
-        <td>${pal.isFragile ? 'FRAGILE' : pal.isStackable ? `YES (≤${Math.round(pal.maxLoadOnTopKg)}kg)` : 'NO'}</td>
+        <td>${pal.tier <= 1 ? t('tierFloor') : t('tierN', { n: pal.tier })} • (${Math.round(pal.x)}, ${Math.round(pal.y)}, ${Math.round(pal.z)})</td>
+        <td>${pal.isFragile ? t('pdfFragile') : pal.isStackable ? `${t('pdfYes')} (≤${Math.round(pal.maxLoadOnTopKg)}kg)` : t('pdfNo')}</td>
         <td>${Math.round(pal.weightKg)} kg</td>
       </tr>
     `
       )
       .join('');
 
+    const notLoadedRows = [
+      ...staged.map((s) => ({
+        name: `#${s.sequenceNumber} ${s.name}`,
+        lengthCm: s.lengthCm,
+        widthCm: s.widthCm,
+        heightCm: s.heightCm,
+        weightKg: s.weightKg,
+        reason: t('pdfStagedReason')
+      })),
+      ...p.unplacedPallets
+    ];
+
     const unplacedSection =
-      p.unplacedPallets.length > 0
+      notLoadedRows.length > 0
         ? `
-      <h3 style="font-size:12px;color:#be123c;margin-top:14px;">4. Unplaced / Overflow Cargo (${p.unplacedPallets.length} unit(s) NOT loaded)</h3>
+      <h3 style="font-size:12px;color:#be123c;margin-top:14px;">${t('pdfUnplacedTitle', { n: notLoadedRows.length })}</h3>
       <table class="print-table">
-        <thead><tr><th>#</th><th>Cargo Item</th><th>L × W × H</th><th>Weight</th><th>Reason</th></tr></thead>
+        <thead><tr><th>#</th><th>${t('pdfColItem')}</th><th>${t('pdfColDims')}</th><th>${t('pdfColWeight')}</th><th>${t('pdfColReason')}</th></tr></thead>
         <tbody>
-          ${p.unplacedPallets
+          ${notLoadedRows
             .map(
               (u, i) => `
             <tr style="background:#fff1f2;">
@@ -1159,9 +1256,9 @@ class LogiPlanWPApp {
         <div>
           <h1 style="font-size:18px;margin-bottom:4px;display:flex;align-items:center;gap:10px;">
             <img src="assets/wp-logo.png" alt="LogiPlan WP" style="width:42px;height:38px;border-radius:9px;vertical-align:middle;" />
-            <span style="font-size:14px;font-weight:700;color:#0f172a;">TRANSPORT LOAD PLAN &amp; MANIFEST</span>
+            <span style="font-size:14px;font-weight:700;color:#0f172a;">${t('pdfTitle')}</span>
           </h1>
-          <div style="font-size:11px;color:#475569;">Client: <strong>${this._esc(client)}</strong> | Vehicle: <strong>${this._esc(v.name)}</strong> (${v.lengthCm}×${v.widthCm}×${v.heightCm} cm, Door ${v.doorHeightCm}×${v.doorWidthCm} cm)</div>
+          <div style="font-size:11px;color:#475569;">${t('pdfClient')}: <strong>${this._esc(client)}</strong> | ${t('pdfVehicle')}: <strong>${this._esc(translateVehicleName(v))}</strong> (${v.lengthCm}×${v.widthCm}×${v.heightCm} cm, ${t('doorShort')} ${v.doorHeightCm}×${v.doorWidthCm} cm)</div>
         </div>
         <div style="text-align:right;font-size:11px;">
           <div><strong>${this._esc(orderNo)}</strong></div>
@@ -1170,25 +1267,25 @@ class LogiPlanWPApp {
       </div>
 
       <div class="print-summary-grid">
-        <div class="print-kpi"><small>Volume Placed</small><strong>${p.usedVolumeM3.toFixed(1)} / ${p.totalVolumeM3.toFixed(1)} m³ (${p.volumeUtilizationPercent.toFixed(0)}%)</strong></div>
-        <div class="print-kpi"><small>Weight Placed</small><strong>${Math.round(p.totalWeightKg).toLocaleString()} / ${Math.round(v.maxPayloadKg).toLocaleString()} kg</strong></div>
-        <div class="print-kpi"><small>Standard LDM (2.4m)</small><strong>${p.usedLoadingMeters.toFixed(2)} LDM (Len ${p.occupiedLengthM.toFixed(1)}m)</strong></div>
-        <div class="print-kpi"><small>Status / CoG</small><strong>${statusBadge} • CoG ${p.axle.cogPercent.toFixed(0)}%</strong></div>
+        <div class="print-kpi"><small>${t('pdfVolPlaced')}</small><strong>${p.usedVolumeM3.toFixed(1)} / ${p.totalVolumeM3.toFixed(1)} m³ (${p.volumeUtilizationPercent.toFixed(0)}%)</strong></div>
+        <div class="print-kpi"><small>${t('pdfWtPlaced')}</small><strong>${Math.round(p.totalWeightKg).toLocaleString()} / ${Math.round(v.maxPayloadKg).toLocaleString()} kg</strong></div>
+        <div class="print-kpi"><small>${t('pdfLdm')}</small><strong>${p.usedLoadingMeters.toFixed(2)} LDM (${t('lenShort')} ${p.occupiedLengthM.toFixed(1)}m)</strong></div>
+        <div class="print-kpi"><small>${t('pdfStatusCog')}</small><strong>${statusBadge} • ${t('cogBadge', { pct: p.axle.cogPercent.toFixed(0) })}</strong></div>
       </div>
 
       <div class="print-schematic">
-        <h3>1. Top-Down Floor Plan — True Scale (Front Left → Rear Right)</h3>
+        <h3>${t('pdfTopTitle')}</h3>
         <svg viewBox="0 0 ${topW} ${topH}" style="width:${topW}px;max-width:100%;height:auto;border:1.5px solid #334155;background:#f8fafc;display:block;">${obsRectsTop}${topRects}</svg>
       </div>
 
       <div class="print-schematic">
-        <h3>2. Side Elevation Profile — True Scale (Stacking &amp; Door Clearance)</h3>
+        <h3>${t('pdfSideTitle')}</h3>
         <svg viewBox="0 0 ${sideW} ${sideH}" style="width:${sideW}px;max-width:100%;height:auto;border:1.5px solid #334155;background:#f8fafc;display:block;">${sideRects}${doorLineSide}</svg>
       </div>
 
-      <h3 style="font-size:12px;">3. Placed Cargo Loading Sequence (${p.placedPallets.length} placed of ${p.placedPallets.length + p.unplacedPallets.length} ordered)</h3>
+      <h3 style="font-size:12px;">${t('pdfSeqTitle', { placed: loaded.length, ordered: p.placedPallets.length + p.unplacedPallets.length })}</h3>
       <table class="print-table">
-        <thead><tr><th>Done</th><th>Seq</th><th>Cargo Item</th><th>L × W × H</th><th>Tier &amp; Pos (X,Y,Z) cm</th><th>Stackable</th><th>Weight</th></tr></thead>
+        <thead><tr><th>${t('pdfColDone')}</th><th>${t('pdfColSeq')}</th><th>${t('pdfColItem')}</th><th>${t('pdfColDims')}</th><th>${t('pdfColPos')}</th><th>${t('pdfColStack')}</th><th>${t('pdfColWeight')}</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
       ${unplacedSection}
@@ -1200,6 +1297,7 @@ class LogiPlanWPApp {
   // ---------------- EVENT WIRING ----------------
 
   _bindUI() {
+    $('btnLangToggle').addEventListener('click', () => this._toggleLanguage());
     $('btnOpenFleet').addEventListener('click', () => this._openModal('modalFleet'));
     $('btnQuickVehicle').addEventListener('click', () => this._openModal('modalFleet'));
     $('btnOpenTemplates').addEventListener('click', () => this._openModal('modalTemplates'));
@@ -1209,12 +1307,12 @@ class LogiPlanWPApp {
     $('btnPrintPdf').addEventListener('click', () => this._printLoadPlan());
 
     $('btnRestoreDefaultTemplates').addEventListener('click', () => {
-      if (!window.confirm('Restore the default starter cargo templates?')) return;
+      if (!window.confirm(t('confirmRestoreTemplates'))) return;
       this.templates = structuredClone(DEFAULT_TEMPLATES);
       Storage.saveTemplates(this.templates);
       this._renderTemplatesModal();
       this._syncAllUI();
-      this._toast('Default templates restored');
+      this._toast(t('toastDefaultsRestored'));
     });
 
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {
@@ -1240,7 +1338,6 @@ class LogiPlanWPApp {
       });
     });
 
-    // Live Vehicle Override Drawer (enforces min/max bounds + clean vehicle name + unmarks preset)
     $('btnToggleVehicleOverride').addEventListener('click', () => {
       $('vehicleOverrideDrawer').classList.toggle('hidden');
     });
@@ -1252,11 +1349,11 @@ class LogiPlanWPApp {
     });
     $('btnApplyOverride').addEventListener('click', () => {
       const dims = readOverrideDims();
-      const baseName = stripCustomSuffix(this.activeVehicle.name);
+      const baseName = stripCustomSuffix(translateVehicleName(this.activeVehicle));
       this.activeVehicle = normalizeVehicle({
         ...this.activeVehicle,
         id: `override_${Date.now()}`,
-        name: `${baseName} (Modified)`,
+        name: `${baseName} (${t('modifiedSuffix')})`,
         ...dims,
         doorHeightCm: Math.min(dims.heightCm, this.activeVehicle.doorHeightCm),
         doorWidthCm: Math.min(dims.widthCm, this.activeVehicle.doorWidthCm),
@@ -1264,15 +1361,15 @@ class LogiPlanWPApp {
         isCustomOverride: true
       });
       this.repackAndRender();
-      this._toast(`Applied custom dimensions (${dims.lengthCm}×${dims.widthCm}×${dims.heightCm} cm)`);
+      this._toast(t('toastAppliedCustomDims', { l: dims.lengthCm, w: dims.widthCm, h: dims.heightCm }));
     });
     $('btnSaveOverrideAsPreset').addEventListener('click', () => {
       const dims = readOverrideDims();
-      const baseName = stripCustomSuffix(this.activeVehicle.name);
+      const baseName = stripCustomSuffix(translateVehicleName(this.activeVehicle));
       const custom = normalizeVehicle({
         ...this.activeVehicle,
         id: `custom_${Date.now()}`,
-        name: `${baseName} (Custom)`,
+        name: `${baseName} (${t('customSuffix')})`,
         category: 'Custom',
         ...dims,
         doorHeightCm: Math.min(dims.heightCm, this.activeVehicle.doorHeightCm),
@@ -1284,7 +1381,7 @@ class LogiPlanWPApp {
       const saved = Storage.saveFleet(this.fleet);
       this.activeVehicle = structuredClone(custom);
       this.repackAndRender();
-      if (saved.ok) this._toast(`Saved "${custom.name}" to Fleet`);
+      if (saved.ok) this._toast(t('toastSavedVehicle', { name: custom.name }));
     });
 
     $('optStacking').addEventListener('change', (e) => {
@@ -1306,7 +1403,7 @@ class LogiPlanWPApp {
 
     $('btnClearOrder').addEventListener('click', () => {
       if (this.cargoItems.length === 0) return;
-      if (!window.confirm('Clear all cargo items from the current order?')) return;
+      if (!window.confirm(t('confirmClearOrder'))) return;
       this.cargoItems = [];
       this.selectedPalletId = null;
       this.activeOrderNumber = generateOrderNumber();
@@ -1324,7 +1421,7 @@ class LogiPlanWPApp {
     $('btnZoomOut').addEventListener('click', () => this.renderer.adjustZoom(0.85));
     $('btnAutoPack').addEventListener('click', () => {
       this.repackAndRender();
-      this._toast('Recalculated optimal 3D load plan');
+      this._toast(t('toastRecalculated'));
     });
 
     $('btnCloseInspector').addEventListener('click', () => {
@@ -1337,6 +1434,7 @@ class LogiPlanWPApp {
     });
     $('btnRotatePallet').addEventListener('click', () => this.rotateSelectedPallet());
     $('btnToggleTier').addEventListener('click', () => this.toggleSelectedTier());
+    $('btnParkOutside').addEventListener('click', () => this.parkSelectedOutside());
     document.querySelectorAll('[data-nudge]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const map = { 'x-': ['x', -10], 'x+': ['x', 10], 'z-': ['z', -10], 'z+': ['z', 10] };
@@ -1362,22 +1460,22 @@ class LogiPlanWPApp {
       this.activeVehicle = structuredClone(v);
       this.repackAndRender();
       this._closeModal('modalFleet');
-      if (saved.ok) this._toast(`Added & selected "${v.name}"`);
+      if (saved.ok) this._toast(t('toastAddedSelectedVehicle', { name: v.name }));
     });
 
     $('acTemplateSelect').addEventListener('change', (e) => {
-      const t = this.templates.find((x) => x.id === e.target.value);
-      if (!t) return;
-      $('acName').value = t.name;
-      $('acLength').value = t.lengthCm;
-      $('acWidth').value = t.widthCm;
-      $('acHeight').value = t.heightCm;
-      $('acWeight').value = t.weightKg;
-      $('acQty').value = t.defaultQuantity || 2;
-      $('acMaxStack').value = t.maxLoadOnTopKg ?? 0;
-      $('acStackable').checked = Boolean(t.isStackable && !t.isFragile);
-      $('acFragile').checked = Boolean(t.isFragile);
-      this.selectedCargoColor = t.colorHex;
+      const tmpl = this.templates.find((x) => x.id === e.target.value);
+      if (!tmpl) return;
+      $('acName').value = tmpl.name;
+      $('acLength').value = tmpl.lengthCm;
+      $('acWidth').value = tmpl.widthCm;
+      $('acHeight').value = tmpl.heightCm;
+      $('acWeight').value = tmpl.weightKg;
+      $('acQty').value = tmpl.defaultQuantity || 2;
+      $('acMaxStack').value = tmpl.maxLoadOnTopKg ?? 0;
+      $('acStackable').checked = Boolean(tmpl.isStackable && !tmpl.isFragile);
+      $('acFragile').checked = Boolean(tmpl.isFragile);
+      this.selectedCargoColor = tmpl.colorHex;
       this._initColorPickers();
     });
     $('acFragile').addEventListener('change', (e) => {
@@ -1413,7 +1511,7 @@ class LogiPlanWPApp {
         this.templates.unshift({
           id: `tmpl_${Date.now()}`,
           name: entry.name,
-          notes: 'Saved from Order Builder',
+          notes: '',
           lengthCm: entry.lengthCm,
           widthCm: entry.widthCm,
           heightCm: entry.heightCm,
@@ -1429,7 +1527,7 @@ class LogiPlanWPApp {
 
       this.repackAndRender();
       this._closeModal('modalAddCargo');
-      this._toast(`Added ${entry.quantity}× ${entry.name}`);
+      this._toast(t('toastAddedCargo', { qty: entry.quantity, name: entry.name }));
     });
 
     $('tpFragile').addEventListener('change', (e) => {
@@ -1464,17 +1562,16 @@ class LogiPlanWPApp {
       this._syncAllUI();
       this._renderTemplatesModal();
       e.target.reset();
-      if (saved.ok) this._toast(`Saved template "${tmpl.name}"`);
+      if (saved.ok) this._toast(t('toastSavedTemplate', { name: tmpl.name }));
     });
 
-    // Save Booking Order (consistent ordered vs placed metrics + stable orderNumber + manual layout + options!)
     $('btnSaveOrder').addEventListener('click', () => {
       if (this.cargoItems.length === 0) {
-        this._toast('Add at least one pallet before saving an order', true);
+        this._toast(t('toastNeedPallet'), true);
         return;
       }
       if (this.plan?.hasInvalidPlacements) {
-        this._toast('Fix invalid pallet placements before saving this booking.', true);
+        this._toast(t('toastFixInvalidBeforeSave'), true);
         return;
       }
 
@@ -1482,7 +1579,7 @@ class LogiPlanWPApp {
       this.activeOrderNumber = orderNo;
 
       const orderedPalletCount = this.cargoItems.reduce((s, c) => s + (Math.floor(Number(c.quantity)) || 0), 0);
-      const placedPalletCount = this.plan.placedPallets.length;
+      const placedPalletCount = this.plan.loadedPallets?.length ?? this.plan.placedPallets.length;
       const totalOrderedWeightKg = this.cargoItems.reduce((s, c) => s + c.weightKg * c.quantity, 0);
 
       const ord = {
@@ -1511,10 +1608,11 @@ class LogiPlanWPApp {
       this.savedOrders.unshift(ord);
       const saved = Storage.saveOrders(this.savedOrders);
       this._syncAllUI();
-      if (saved.ok) this._toast(`Saved booking ${orderNo} (${placedPalletCount}/${orderedPalletCount} placed)`);
+      if (saved.ok) {
+        this._toast(t('toastSavedBooking', { ord: orderNo, placed: placedPalletCount, ordered: orderedPalletCount }));
+      }
     });
 
-    // Robust CSV Import (Swedish Excel `;` + decimal comma, headers, strict integer qty, fragile, maxStack)
     $('btnRunCsvImport').addEventListener('click', () => {
       const errEl = $('csvError');
       errEl.classList.add('hidden');
@@ -1528,7 +1626,9 @@ class LogiPlanWPApp {
       this.repackAndRender();
       this._closeModal('modalCsv');
       this._toast(
-        `Imported ${result.items.length} cargo line(s)${result.skippedHeader ? ' (header skipped)' : ''}`
+        result.skippedHeader
+          ? t('toastImportedCsvHeader', { n: result.items.length })
+          : t('toastImportedCsv', { n: result.items.length })
       );
     });
   }
@@ -1566,13 +1666,13 @@ class LogiPlanWPApp {
   }
 
   _toast(msg, isError = false) {
-    const t = $('toast');
-    t.textContent = msg;
-    t.style.borderColor = isError ? '#f43f5e' : 'var(--accent)';
-    t.style.color = isError ? '#ffe4e6' : '#fff';
-    t.classList.remove('hidden');
+    const tEl = $('toast');
+    tEl.textContent = msg;
+    tEl.style.borderColor = isError ? '#f43f5e' : 'var(--accent)';
+    tEl.style.color = isError ? '#ffe4e6' : '#fff';
+    tEl.classList.remove('hidden');
     clearTimeout(this._toastTimer);
-    this._toastTimer = setTimeout(() => t.classList.add('hidden'), isError ? 4200 : 2800);
+    this._toastTimer = setTimeout(() => tEl.classList.add('hidden'), isError ? 4200 : 2800);
   }
 
   _esc(s) {

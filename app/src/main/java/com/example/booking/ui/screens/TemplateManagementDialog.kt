@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.booking.data.local.PalletTemplateEntity
+import com.example.booking.ui.i18n.LocalAppStrings
 
 @Composable
 fun TemplateManagementDialog(
@@ -56,6 +57,7 @@ fun TemplateManagementDialog(
     onSaveTemplate: (String, Float, Float, Float, Float, Boolean, String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     var tabIndex by remember { mutableIntStateOf(0) }
 
     var tmplName by remember { mutableStateOf("") }
@@ -81,7 +83,7 @@ fun TemplateManagementDialog(
                     modifier = Modifier.size(28.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Pallet & Cargo Templates")
+                Text(s.templatesTitle)
             }
         },
         text = {
@@ -90,12 +92,12 @@ fun TemplateManagementDialog(
                     Tab(
                         selected = tabIndex == 0,
                         onClick = { tabIndex = 0 },
-                        text = { Text("Saved Templates") }
+                        text = { Text(s.savedTemplates) }
                     )
                     Tab(
                         selected = tabIndex == 1,
                         onClick = { tabIndex = 1 },
-                        text = { Text("Create Template") }
+                        text = { Text(s.createTemplate) }
                     )
                 }
 
@@ -159,8 +161,8 @@ fun TemplateManagementDialog(
                         OutlinedTextField(
                             value = tmplName,
                             onValueChange = { tmplName = it },
-                            label = { Text("Template Name / Label") },
-                            placeholder = { Text("e.g. Standard Auto Parts Crate") },
+                            label = { Text(s.templateNameLabel) },
+                            placeholder = { Text("Standard Auto Parts Crate") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -169,14 +171,14 @@ fun TemplateManagementDialog(
                             OutlinedTextField(
                                 value = tmplLength,
                                 onValueChange = { tmplLength = it },
-                                label = { Text("Length (cm)") },
+                                label = { Text(s.lengthCm) },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
                             OutlinedTextField(
                                 value = tmplWidth,
                                 onValueChange = { tmplWidth = it },
-                                label = { Text("Width (cm)") },
+                                label = { Text(s.widthCm) },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
@@ -186,14 +188,14 @@ fun TemplateManagementDialog(
                             OutlinedTextField(
                                 value = tmplHeight,
                                 onValueChange = { tmplHeight = it },
-                                label = { Text("Height (cm)") },
+                                label = { Text(s.heightCm) },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
                             OutlinedTextField(
                                 value = tmplWeight,
                                 onValueChange = { tmplWeight = it },
-                                label = { Text("Weight (kg)") },
+                                label = { Text(s.weightKg) },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
@@ -204,14 +206,14 @@ fun TemplateManagementDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Stackable Pallet (Allows top items)")
+                            Text(s.stackableDesc)
                             Switch(
                                 checked = tmplStackable,
                                 onCheckedChange = { tmplStackable = it }
                             )
                         }
 
-                        Text("Color Tag:", style = MaterialTheme.typography.labelMedium)
+                        Text(s.colorTag, style = MaterialTheme.typography.labelMedium)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(colorChoices) { colorHex ->
                                 Box(
@@ -242,7 +244,7 @@ fun TemplateManagementDialog(
                         ) {
                             Icon(imageVector = Icons.Default.Add, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Save Template to Library")
+                            Text(s.saveTemplateLibrary)
                         }
                     }
                 }
@@ -250,7 +252,7 @@ fun TemplateManagementDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close")
+                Text(s.close)
             }
         }
     )

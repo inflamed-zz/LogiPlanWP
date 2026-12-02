@@ -139,4 +139,22 @@ class LoadPacker3DTest {
         assertEquals(5000.0, axle.frontAxleKg, 1.0)
         assertEquals(5000.0, axle.rearAxleKg, 1.0)
     }
+
+    @Test
+    fun draggingPalletOutsideTruck_isValidWithZeroWarningsAndExcludedFromTruckWeight() {
+        val items = listOf(
+            PalletOrderItem("p", "EUR", 120.0, 80.0, 100.0, 500.0, 2, isStackable = false)
+        )
+        val plan = packer.pack(stdTrailer, items)
+        assertEquals(1000.0, plan.totalWeightKg, 0.1)
+        val first = plan.placedPallets[0]
+
+        // Pull first pallet completely outside the right wall (Z = 300 > 248)
+        val mv = packer.proposeManualMove(stdTrailer, plan.placedPallets, first.instanceId, first.x, 0.0, 300.0)
+        assertTrue("Dragging pallet outside truck must produce zero warnings: ${mv.validationErrors}", mv.isValidPlacement)
+        val updated = packer.recalculatePlan(stdTrailer, mv.updatedPlaced)
+        assertFalse(updated.hasInvalidPlacements)
+        assertEquals(500.0, updated.totalWeightKg, 0.1)
+        assertTrue(updated.placedPallets.first { it.instanceId == first.instanceId }.isOutsideVehicle)
+    }
 }

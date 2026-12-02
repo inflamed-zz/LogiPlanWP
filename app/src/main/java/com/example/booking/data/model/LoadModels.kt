@@ -80,7 +80,8 @@ data class PlacedPallet(
     val canBeStackedOnTop: Boolean = true,
     val maxLoadOnTopKg: Double = 1000.0,
     val colorHex: Long,
-    val tier: Int = 1
+    val tier: Int = 1,
+    val isOutsideVehicle: Boolean = false
 ) {
     val maxX: Double get() = x + lengthCm
     val maxY: Double get() = y + heightCm

@@ -23,6 +23,12 @@ class LoadPacker3D {
 
     private val eps = 0.05 // 0.5 mm tolerance
 
+    fun isPalletInsideVehicle(vehicle: VehicleSpec, p: PlacedPallet): Boolean =
+        p.x >= -eps && p.maxX <= vehicle.lengthCm + eps && p.z >= -eps && p.maxZ <= vehicle.widthCm + eps
+
+    fun isPalletCompletelyOutsideVehicle(vehicle: VehicleSpec, p: PlacedPallet): Boolean =
+        p.maxX <= eps || p.x >= vehicle.lengthCm - eps || p.maxZ <= eps || p.z >= vehicle.widthCm - eps
+
     private fun boxesOverlap3D(
         ax: Double, ay: Double, az: Double, al: Double, ah: Double, aw: Double,
         bx: Double, by: Double, bz: Double, bl: Double, bh: Double, bw: Double
@@ -405,10 +411,30 @@ class LoadPacker3D {
         val movingIds = riders + instanceId
         val stationary = currentPlaced.filter { it.instanceId !in movingIds }
 
+        // Smooth wall-crossing: dragging a pallet past any wall places it cleanly outside with zero warnings
+        var adjX = rawX
+        var adjZ = rawZ
+        val margin = 18.0
+        val len = target.lengthCm
+        val wid = target.widthCm
+
+        val straddlesRight = adjZ < vehicle.widthCm - eps && adjZ + wid > vehicle.widthCm + eps
+        val straddlesLeft = adjZ < -eps && adjZ + wid > eps
+        val straddlesRear = adjX < vehicle.lengthCm - eps && adjX + len > vehicle.lengthCm + eps
+        val straddlesFront = adjX < -eps && adjX + len > eps
+
+        if (straddlesRight && adjZ + wid / 2.0 > vehicle.widthCm - 12.0) adjZ = vehicle.widthCm + margin
+        else if (straddlesLeft && adjZ + wid / 2.0 < 12.0) adjZ = -wid - margin
+        if (straddlesRear && adjX + len / 2.0 > vehicle.lengthCm - 12.0) adjX = vehicle.lengthCm + margin
+        else if (straddlesFront && adjX + len / 2.0 < 12.0) adjX = -len - margin
+
+        val willBeOutside = (adjX + len <= eps) || (adjX >= vehicle.lengthCm - eps) || (adjZ + wid <= eps) || (adjZ >= vehicle.widthCm - eps)
+        val adjY = if (willBeOutside && rawY > eps) 0.0 else rawY
+
         val snapped = if (snapThresholdCm > 0.0) {
-            snapCoordinates(vehicle, stationary, rawX, rawY, rawZ, target.lengthCm, target.widthCm, snapThresholdCm, allowStacking)
+            snapCoordinates(vehicle, stationary, adjX, adjY, adjZ, len, wid, snapThresholdCm, allowStacking)
         } else {
-            SnapResult(rawX, max(0.0, rawY), rawZ, abs(rawY) <= eps, null)
+            SnapResult(adjX, max(0.0, adjY), adjZ, abs(adjY) <= eps, null)
         }
 
         val finalX = if (clampToVehicleBounds) snapped.x.coerceIn(0.0, max(0.0, vehicle.lengthCm - target.lengthCm)) else snapped.x
@@ -473,25 +499,26 @@ class LoadPacker3D {
 
         for (i in placed.indices) {
             val p = placed[i]
-            if (p.x < -eps || p.z < -eps || p.y < -eps) {
-                invalidIds.add(p.instanceId); errors.add("#${p.sequenceNumber} extends outside front/side/floor boundary")
-            }
-            if (p.maxX > vehicle.lengthCm + eps) {
-                invalidIds.add(p.instanceId); errors.add("#${p.sequenceNumber} extends past rear door")
-            }
-            if (p.maxZ > vehicle.widthCm + eps) {
-                invalidIds.add(p.instanceId); errors.add("#${p.sequenceNumber} extends past side wall")
-            }
-            if (p.maxY > vehicle.heightCm + eps) {
-                invalidIds.add(p.instanceId); errors.add("#${p.sequenceNumber} exceeds vehicle roof height (${vehicle.heightCm.toInt()} cm)")
-            }
-            if (p.heightCm > vehicle.doorHeightCm + eps) {
-                invalidIds.add(p.instanceId); errors.add("#${p.sequenceNumber} exceeds rear door height (${vehicle.doorHeightCm.toInt()} cm)")
-            }
+            val inside = isPalletInsideVehicle(vehicle, p)
+            val outside = isPalletCompletelyOutsideVehicle(vehicle, p)
 
-            for (obs in vehicle.obstacles) {
-                if (boxesOverlap3D(p.x, p.y, p.z, p.lengthCm, p.heightCm, p.widthCm, obs.x, obs.y, obs.z, obs.lengthCm, obs.heightCm, obs.widthCm)) {
-                    invalidIds.add(p.instanceId); errors.add("#${p.sequenceNumber} collides with ${obs.label}")
+            if (p.y < -eps) {
+                invalidIds.add(p.instanceId); errors.add("#${p.sequenceNumber} extends below floor")
+            }
+            if (!inside && !outside) {
+                invalidIds.add(p.instanceId); errors.add("#${p.sequenceNumber} straddles vehicle wall")
+            }
+            if (inside) {
+                if (p.maxY > vehicle.heightCm + eps) {
+                    invalidIds.add(p.instanceId); errors.add("#${p.sequenceNumber} exceeds vehicle roof height (${vehicle.heightCm.toInt()} cm)")
+                }
+                if (p.heightCm > vehicle.doorHeightCm + eps) {
+                    invalidIds.add(p.instanceId); errors.add("#${p.sequenceNumber} exceeds rear door height (${vehicle.doorHeightCm.toInt()} cm)")
+                }
+                for (obs in vehicle.obstacles) {
+                    if (boxesOverlap3D(p.x, p.y, p.z, p.lengthCm, p.heightCm, p.widthCm, obs.x, obs.y, obs.z, obs.lengthCm, obs.heightCm, obs.widthCm)) {
+                        invalidIds.add(p.instanceId); errors.add("#${p.sequenceNumber} collides with ${obs.label}")
+                    }
                 }
             }
 
@@ -552,24 +579,30 @@ class LoadPacker3D {
         existingRecommendation: UpgradeRecommendation? = null,
         allowStacking: Boolean = true
     ): LoadPlanResult {
-        val usedVolumeM3 = placedPallets.sumOf { it.volumeM3 }
+        val integrity = validatePlanIntegrity(vehicle, placedPallets, allowStacking)
+        val tiers = computePalletTiers(placedPallets)
+        val enriched = placedPallets.map {
+            it.copy(
+                tier = tiers[it.instanceId] ?: 1,
+                isOutsideVehicle = isPalletCompletelyOutsideVehicle(vehicle, it)
+            )
+        }
+        val loadedPallets = enriched.filter { !it.isOutsideVehicle }
+
+        val usedVolumeM3 = loadedPallets.sumOf { it.volumeM3 }
         val volumePercent = if (vehicle.totalVolumeM3 > 0.0) (usedVolumeM3 / vehicle.totalVolumeM3) * 100.0 else 0.0
 
         val totalAreaM2 = (vehicle.lengthCm / 100.0) * (vehicle.widthCm / 100.0)
         val floorAreaM2 = min(
             totalAreaM2,
-            placedPallets.filter { it.y <= eps }.sumOf { (it.lengthCm * it.widthCm) / 10_000.0 }
+            loadedPallets.filter { it.y <= eps }.sumOf { (it.lengthCm * it.widthCm) / 10_000.0 }
         )
         val usedLdm = floorAreaM2 / 2.4
         val ldmPercent = if (vehicle.totalLoadingMeters > 0.0) (usedLdm / vehicle.totalLoadingMeters) * 100.0 else 0.0
-        val occupiedLengthM = (placedPallets.maxOfOrNull { it.maxX } ?: 0.0) / 100.0
+        val occupiedLengthM = (loadedPallets.maxOfOrNull { it.maxX } ?: 0.0) / 100.0
 
-        val totalWeight = placedPallets.sumOf { it.weightKg }
+        val totalWeight = loadedPallets.sumOf { it.weightKg }
         val weightPercent = if (vehicle.maxPayloadKg > 0.0) (totalWeight / vehicle.maxPayloadKg) * 100.0 else 0.0
-
-        val integrity = validatePlanIntegrity(vehicle, placedPallets, allowStacking)
-        val tiers = computePalletTiers(placedPallets)
-        val enriched = placedPallets.map { it.copy(tier = tiers[it.instanceId] ?: 1) }
 
         return LoadPlanResult(
             vehicle = vehicle,

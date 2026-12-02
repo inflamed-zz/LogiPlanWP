@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.booking.data.model.PalletOrderItem
+import com.example.booking.ui.i18n.LocalAppStrings
 import java.util.UUID
 
 @Composable
@@ -38,6 +39,7 @@ fun ExcelImportDialog(
     onImportSuccess: (List<PalletOrderItem>) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     var rawCsvText by remember {
         mutableStateOf(
             "EU Pallet - Auto Parts, 120, 80, 145, 450, 10\n" +
@@ -59,7 +61,7 @@ fun ExcelImportDialog(
                     modifier = Modifier.size(24.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Import Cargo from Excel / CSV")
+                Text(s.importCsvTitle)
             }
         },
         text = {
@@ -138,12 +140,12 @@ fun ExcelImportDialog(
                     }
                 }
             ) {
-                Text("Import Items")
+                Text(s.importItems)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(s.cancel)
             }
         }
     )

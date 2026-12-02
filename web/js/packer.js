@@ -1,9 +1,10 @@
 // ============================================================================
-// LogiPlanWP — 3D Bin-Packing Engine, Wheel-Arch/Door Constraints,
-// Recursive Multi-Tier Load Propagation, Coupled Stack Drag & Real Axle Physics
+// LogiPlanWP — 3D Bin-Packing Engine, Warning-Free Drag-Outside Staging,
+// Wheel-Arch/Door Constraints, Recursive Multi-Tier Load & Real Axle Physics
 // ============================================================================
 
 import { normalizeVehicle } from './data.js';
+import { t, translateAxleLabel, translateObstacleLabel, translateVehicleName } from './i18n.js';
 
 export const EPS = 0.05; // 0.5 mm tolerance
 
@@ -14,6 +15,24 @@ export function vehicleVolumeM3(v) {
 /** Standard European Loading Meters (LDM) capacity based on 2.40 m reference width. */
 export function vehicleMaxLdm(v) {
   return ((v.lengthCm / 100) * (v.widthCm / 100)) / 2.4;
+}
+
+export function isPalletInsideVehicle(vehicle, p) {
+  return (
+    p.x >= -EPS &&
+    p.x + p.lengthCm <= vehicle.lengthCm + EPS &&
+    p.z >= -EPS &&
+    p.z + p.widthCm <= vehicle.widthCm + EPS
+  );
+}
+
+export function isPalletCompletelyOutsideVehicle(vehicle, p) {
+  return (
+    p.x + p.lengthCm <= EPS ||
+    p.x >= vehicle.lengthCm - EPS ||
+    p.z + p.widthCm <= EPS ||
+    p.z >= vehicle.widthCm - EPS
+  );
 }
 
 function parseMaxLoadOnTop(item) {
@@ -41,16 +60,10 @@ function overlapAreaXZ(a, b) {
   return 0;
 }
 
-/**
- * Computes recursive transitive weight resting on top of EVERY pallet in `placedList`.
- * Supports 2-tier, 3-tier, and N-tier stacks: a Tier-3 pallet's weight flows through
- * Tier-2 and is also added onto the Tier-1 base pallet!
- */
 export function computeCumulativeLoadsOnTop(placedList) {
   const loadOnTop = new Map();
   for (const p of placedList) loadOnTop.set(p.instanceId, 0);
 
-  // Process top-down so every pallet's accumulated load propagates downward
   const topDown = [...placedList].sort((a, b) => b.y - a.y);
 
   for (const upper of topDown) {
@@ -81,10 +94,6 @@ export function computeCumulativeLoadsOnTop(placedList) {
   return loadOnTop;
 }
 
-/**
- * Computes exact stack tier for every pallet:
- * Floor = 1, resting on Floor = 2, resting on Tier 2 = 3, etc.
- */
 export function computePalletTiers(placedList) {
   const tiers = new Map();
   const bottomUp = [...placedList].sort((a, b) => a.y - b.y);
@@ -105,9 +114,6 @@ export function computePalletTiers(placedList) {
   return tiers;
 }
 
-/**
- * Returns Set of instanceIds of all pallets directly or transitively resting on top of `baseId`.
- */
 export function getSupportedStackIds(placedList, baseId) {
   const stack = new Set();
   const queue = [baseId];
@@ -128,9 +134,6 @@ export function getSupportedStackIds(placedList, baseId) {
 }
 
 export class LoadPacker3D {
-  /**
-   * Automatic 3D Extreme-Point Bin Packing from front-bottom-left (0, 0, 0).
-   */
   pack(rawVehicle, cargoItems, options = {}, fleetForUpgrades = []) {
     const vehicle = normalizeVehicle(rawVehicle);
     const opts = {
@@ -149,7 +152,6 @@ export class LoadPacker3D {
       }
     }
 
-    // Priority: sturdy stackable bases first (excluding 0kg max-load), heaviest & largest footprint first, fragile top-only last
     units.sort((a, b) => {
       const maxA = parseMaxLoadOnTop(a.template);
       const maxB = parseMaxLoadOnTop(b.template);
@@ -176,7 +178,6 @@ export class LoadPacker3D {
       const maxLoadOnTopKg = parseMaxLoadOnTop(item);
       const effectiveStackable = Boolean(item.isStackable && !item.isFragile);
 
-      // 1. Check door opening & physical envelope before trying anchors
       const doorProblem = this._checkSingleUnitFitProblem(vehicle, item, opts.allowRotation90);
       if (doorProblem) {
         unplaced.push({
@@ -193,7 +194,6 @@ export class LoadPacker3D {
         continue;
       }
 
-      // 2. Check cumulative vehicle payload limit
       if (currentWeight + item.weightKg > vehicle.maxPayloadKg + EPS) {
         unplaced.push({
           templateId: item.id,
@@ -204,7 +204,7 @@ export class LoadPacker3D {
           weightKg: item.weightKg,
           colorHex: item.colorHex,
           reasonCode: 'OVERWEIGHT',
-          reason: `Exceeds max payload (${Math.round(vehicle.maxPayloadKg)} kg)`
+          reason: t('reasonOverweight', { max: Math.round(vehicle.maxPayloadKg) })
         });
         continue;
       }
@@ -274,7 +274,6 @@ export class LoadPacker3D {
           anchorPoints.push({ x: maxX, y: best.y, z: best.z });
           if (best.y > EPS) anchorPoints.push({ x: maxX, y: 0, z: best.z });
           anchorPoints.push({ x: maxX, y: 0, z: 0 });
-          // Also generate obstacle-cleared lateral anchor for wheel arches
           for (const obs of vehicle.obstacles || []) {
             if (maxX < obs.x + obs.lengthCm - EPS && obs.z <= EPS) {
               anchorPoints.push({ x: maxX, y: 0, z: obs.z + obs.widthCm });
@@ -286,7 +285,6 @@ export class LoadPacker3D {
         }
         anchorPoints = this.deduplicateAnchors(anchorPoints);
       } else {
-        // Test if unit can fit even in an EMPTY vehicle (e.g., blocked by wheel arches)
         const emptyTest = this._canSingleUnitFitEmpty(vehicle, item, opts.allowRotation90);
         unplaced.push({
           templateId: item.id,
@@ -297,14 +295,12 @@ export class LoadPacker3D {
           weightKg: item.weightKg,
           colorHex: item.colorHex,
           reasonCode: emptyTest ? 'NO_SPACE' : 'OVERSIZED',
-          reason: emptyTest
-            ? 'No remaining floor or stackable space'
-            : 'Too large to clear vehicle interior / wheel arches'
+          reason: emptyTest ? t('reasonNoSpace') : t('reasonArchTooLarge')
         });
       }
     }
 
-    const plan = this.recalculatePlan(vehicle, placed, unplaced);
+    const plan = this.recalculatePlan(vehicle, placed, unplaced, null, opts.allowStacking);
     if ((!plan.fitsCompletely || plan.isOverweight) && fleetForUpgrades.length > 0) {
       plan.upgradeRecommendation = this.buildUpgradeRecommendation(
         vehicle,
@@ -335,19 +331,19 @@ export class LoadPacker3D {
     if (item.weightKg > vehicle.maxPayloadKg + EPS) {
       return {
         code: 'SINGLE_OVERWEIGHT',
-        reason: `Single pallet (${item.weightKg} kg) exceeds vehicle max payload (${vehicle.maxPayloadKg} kg)`
+        reason: t('reasonSingleOverweight', { wt: item.weightKg, max: vehicle.maxPayloadKg })
       };
     }
     if (item.heightCm > vehicle.doorHeightCm + EPS) {
       return {
         code: 'DOOR_HEIGHT',
-        reason: `Height (${item.heightCm} cm) exceeds rear door opening (${vehicle.doorHeightCm} cm)`
+        reason: t('reasonDoorHeight', { h: item.heightCm, door: vehicle.doorHeightCm })
       };
     }
     if (item.heightCm > vehicle.heightCm + EPS) {
       return {
         code: 'INTERIOR_HEIGHT',
-        reason: `Height (${item.heightCm} cm) exceeds interior height (${vehicle.heightCm} cm)`
+        reason: t('reasonInteriorHeight', { h: item.heightCm, max: vehicle.heightCm })
       };
     }
 
@@ -367,8 +363,8 @@ export class LoadPacker3D {
       return {
         code: failsDoorW ? 'DOOR_WIDTH' : 'OVERSIZED',
         reason: failsDoorW
-          ? `Width exceeds rear door opening (${vehicle.doorWidthCm} cm)`
-          : `Footprint (${item.lengthCm}×${item.widthCm} cm) exceeds vehicle interior`
+          ? t('reasonDoorWidth', { door: vehicle.doorWidthCm })
+          : t('reasonOversized', { l: item.lengthCm, w: item.widthCm })
       };
     }
     return null;
@@ -400,37 +396,36 @@ export class LoadPacker3D {
       ['DOOR_HEIGHT', 'DOOR_WIDTH', 'INTERIOR_HEIGHT', 'OVERSIZED', 'SINGLE_OVERWEIGHT'].includes(u.reasonCode)
     );
     const allWeightIssue = unplacedCount > 0 && unplacedList.every((u) => u.reasonCode === 'OVERWEIGHT');
+    const trucksRequired = hasOversizedUnit ? 0 : this.estimateTrucksRequired(currentVehicle, cargoItems, opts);
 
-    const trucksRequired = hasOversizedUnit
-      ? 0 // Cannot split if an individual unit cannot fit in the vehicle even when empty!
-      : this.estimateTrucksRequired(currentVehicle, cargoItems, opts);
+    const vehName = translateVehicleName(currentVehicle);
+    const recName = recommendedVehicle ? translateVehicleName(recommendedVehicle) : '';
+    const maxKg = Math.round(currentVehicle.maxPayloadKg);
 
     let message;
     if (hasOversizedUnit) {
-      if (recommendedVehicle) {
-        message = `${unplacedCount} pallet(s) exceed ${currentVehicle.name} door/interior/payload limits — upgrade to ${recommendedVehicle.name}.`;
-      } else {
-        message = `${unplacedCount} pallet(s) exceed ${currentVehicle.name} physical door, wheel-arch, or single-unit weight limits and cannot be split across identical vehicles.`;
-      }
+      message = recommendedVehicle
+        ? t('recOversizedUpgrade', { n: unplacedCount, veh: vehName, rec: recName })
+        : t('recOversizedNone', { n: unplacedCount, veh: vehName });
     } else if (allWeightIssue) {
       if (recommendedVehicle && trucksRequired > 1) {
-        message = `Payload limit (${Math.round(currentVehicle.maxPayloadKg)} kg) exceeded by ${unplacedCount} pallet(s) — upgrade to ${recommendedVehicle.name} or split into ${trucksRequired} trucks.`;
+        message = t('recWeightUpgradeSplit', { max: maxKg, n: unplacedCount, rec: recName, trucks: trucksRequired });
       } else if (recommendedVehicle) {
-        message = `Payload limit (${Math.round(currentVehicle.maxPayloadKg)} kg) exceeded — upgrade to ${recommendedVehicle.name}.`;
+        message = t('recWeightUpgrade', { max: maxKg, rec: recName });
       } else if (trucksRequired > 1) {
-        message = `Payload limit (${Math.round(currentVehicle.maxPayloadKg)} kg) exceeded — split shipment across ${trucksRequired} trucks.`;
+        message = t('recWeightSplit', { max: maxKg, trucks: trucksRequired });
       } else {
-        message = `Payload limit (${Math.round(currentVehicle.maxPayloadKg)} kg) exceeded.`;
+        message = t('recWeightOnly', { max: maxKg });
       }
     } else {
       if (recommendedVehicle && trucksRequired > 1) {
-        message = `${unplacedCount} pallet(s) do not fit in ${currentVehicle.name} — switch to ${recommendedVehicle.name} or split into ${trucksRequired} trucks.`;
+        message = t('recSpaceUpgradeSplit', { n: unplacedCount, veh: vehName, rec: recName, trucks: trucksRequired });
       } else if (recommendedVehicle) {
-        message = `${unplacedCount} pallet(s) do not fit in ${currentVehicle.name} — switch to ${recommendedVehicle.name}.`;
+        message = t('recSpaceUpgrade', { n: unplacedCount, veh: vehName, rec: recName });
       } else if (trucksRequired > 1) {
-        message = `${unplacedCount} pallet(s) do not fit in ${currentVehicle.name} — split shipment across ${trucksRequired} trucks.`;
+        message = t('recSpaceSplit', { n: unplacedCount, veh: vehName, trucks: trucksRequired });
       } else {
-        message = `${unplacedCount} pallet(s) do not fit in ${currentVehicle.name}.`;
+        message = t('recSpaceOnly', { n: unplacedCount, veh: vehName });
       }
     }
 
@@ -442,7 +437,7 @@ export class LoadPacker3D {
     let trucks = 0;
     while (remaining.length > 0 && trucks < 10) {
       const res = this.pack(vehicle, remaining, opts, []);
-      if (res.placedPallets.length === 0) return 0; // Unsplittable
+      if (res.placedPallets.length === 0) return 0;
       trucks++;
       if (res.unplacedPallets.length === 0) break;
 
@@ -458,14 +453,9 @@ export class LoadPacker3D {
   }
 
   // ========================================================================
-  // COUPLED MANUAL DRAG, AUTO-ELEVATION, SNAPPING & ROTATION
+  // COUPLED MANUAL DRAG (INSIDE OR OUTSIDE WITHOUT WARNINGS), SNAPPING & ROTATION
   // ========================================================================
 
-  /**
-   * Moves `instanceId` AND every pallet stacked on top of it together by (dx, dy, dz).
-   * If `allowAutoElevate` is true, dragging over a stackable pallet automatically lifts
-   * the moving pallet onto that pallet's top (and drops back to floor when dragged clear).
-   */
   proposeManualMove(
     rawVehicle,
     currentPlaced,
@@ -481,48 +471,80 @@ export class LoadPacker3D {
     const target = currentPlaced.find((p) => p.instanceId === instanceId);
     if (!target) return null;
 
-    // Include all pallets resting on top of target so nothing is ever left floating!
     const riderIds = getSupportedStackIds(currentPlaced, instanceId);
     const movingIdSet = new Set([instanceId, ...riderIds]);
     const stationary = currentPlaced.filter((p) => !movingIdSet.has(p.instanceId));
 
-    // Compute total stack height above target so auto-elevation checks roof clearance
     let stackTopOffset = target.heightCm;
     for (const rid of riderIds) {
       const r = currentPlaced.find((p) => p.instanceId === rid);
       if (r) stackTopOffset = Math.max(stackTopOffset, r.y + r.heightCm - target.y);
     }
 
+    // Smooth wall-crossing helper: when dragging a pallet past any wall, pop it cleanly
+    // outside the vehicle boundary onto the staging floor so users can pull pallets out freely without warnings!
+    let adjX = rawX;
+    let adjZ = rawZ;
+    const margin = 18;
+    const len = target.lengthCm;
+    const wid = target.widthCm;
+
+    const straddlesRight = adjZ < vehicle.widthCm - EPS && adjZ + wid > vehicle.widthCm + EPS;
+    const straddlesLeft = adjZ < -EPS && adjZ + wid > EPS;
+    const straddlesRear = adjX < vehicle.lengthCm - EPS && adjX + len > vehicle.lengthCm + EPS;
+    const straddlesFront = adjX < -EPS && adjX + len > EPS;
+
+    if (straddlesRight && adjZ + wid / 2 > vehicle.widthCm - 12) {
+      adjZ = vehicle.widthCm + margin;
+    } else if (straddlesLeft && adjZ + wid / 2 < 12) {
+      adjZ = -wid - margin;
+    }
+    if (straddlesRear && adjX + len / 2 > vehicle.lengthCm - 12) {
+      adjX = vehicle.lengthCm + margin;
+    } else if (straddlesFront && adjX + len / 2 < 12) {
+      adjX = -len - margin;
+    }
+
+    const willBeOutside = isPalletCompletelyOutsideVehicle(vehicle, {
+      x: adjX,
+      z: adjZ,
+      lengthCm: len,
+      widthCm: wid
+    });
+
     let desiredY = Math.max(0, rawY);
     let autoElevatedOntoId = null;
 
     if (allowAutoElevate && allowStacking) {
-      // Find tallest valid stackable surface under dragged footprint (>= 50% overlap)
       let bestTopY = 0;
-      const footprint = { x: rawX, z: rawZ, lengthCm: target.lengthCm, widthCm: target.widthCm };
-      const baseArea = target.lengthCm * target.widthCm;
+      const footprint = { x: adjX, z: adjZ, lengthCm: len, widthCm: wid };
+      const baseArea = len * wid;
 
       for (const s of stationary) {
         if (!s.isStackable || s.isFragile || s.maxLoadOnTopKg <= EPS) continue;
         const ov = overlapAreaXZ(footprint, s);
         if (ov >= baseArea * 0.5) {
           const topY = s.y + s.heightCm;
-          if (topY + stackTopOffset <= vehicle.heightCm + EPS && topY > bestTopY) {
+          const heightLimit = willBeOutside ? 1000 : vehicle.heightCm;
+          if (topY + stackTopOffset <= heightLimit + EPS && topY > bestTopY) {
             bestTopY = topY;
             autoElevatedOntoId = s.instanceId;
           }
         }
       }
       desiredY = bestTopY;
+    } else if (willBeOutside && desiredY > EPS) {
+      // When pulling a stacked pallet out of the truck onto empty warehouse floor, land it on Y = 0
+      desiredY = 0;
     }
 
     const snapped =
       snapThresholdCm > 0
-        ? this.snapCoordinates(vehicle, stationary, rawX, desiredY, rawZ, target.lengthCm, target.widthCm, snapThresholdCm, allowStacking)
+        ? this.snapCoordinates(vehicle, stationary, adjX, desiredY, adjZ, len, wid, snapThresholdCm, allowStacking, willBeOutside)
         : {
-            x: rawX,
+            x: adjX,
             y: Math.max(0, desiredY),
-            z: rawZ,
+            z: adjZ,
             snappedToFloor: Math.abs(desiredY) <= EPS,
             snappedToPalletId: autoElevatedOntoId
           };
@@ -543,12 +565,34 @@ export class LoadPacker3D {
       pallet: movedTarget,
       updatedPlaced,
       movedIds: [...movingIdSet],
+      isOutsideVehicle: isPalletCompletelyOutsideVehicle(vehicle, movedTarget),
       isValidPlacement: validation.isValid,
       collidingWithIds: validation.collidingIds,
       validationErrors: validation.errors,
       snappedToFloor: snapped.snappedToFloor,
       snappedToPalletId: snapped.snappedToPalletId || autoElevatedOntoId
     };
+  }
+
+  /** Finds a clean collision-free spot on the warehouse staging floor outside the right side wall. */
+  findOutsideParkSpot(rawVehicle, currentPlaced, instanceId, allowStacking = true) {
+    const vehicle = normalizeVehicle(rawVehicle);
+    const target = currentPlaced.find((p) => p.instanceId === instanceId);
+    if (!target) return null;
+
+    const startZ = vehicle.widthCm + 30;
+    for (let row = 0; row < 4; row++) {
+      const candZ = startZ + row * (target.widthCm + 18);
+      for (let candX = Math.max(0, target.x); candX <= vehicle.lengthCm + 400; candX += 40) {
+        const mv = this.proposeManualMove(vehicle, currentPlaced, instanceId, candX, 0, candZ, 0, false, allowStacking);
+        if (mv?.isValidPlacement && mv.isOutsideVehicle) return mv;
+      }
+      for (let candX = 0; candX < target.x; candX += 40) {
+        const mv = this.proposeManualMove(vehicle, currentPlaced, instanceId, candX, 0, candZ, 0, false, allowStacking);
+        if (mv?.isValidPlacement && mv.isOutsideVehicle) return mv;
+      }
+    }
+    return null;
   }
 
   rotatePlacedPallet(rawVehicle, currentPlaced, instanceId, allowStacking = true) {
@@ -570,6 +614,7 @@ export class LoadPacker3D {
       pallet: rotated,
       updatedPlaced,
       movedIds: [instanceId],
+      isOutsideVehicle: isPalletCompletelyOutsideVehicle(vehicle, rotated),
       isValidPlacement: validation.isValid,
       collidingWithIds: validation.collidingIds,
       validationErrors: validation.errors,
@@ -578,10 +623,6 @@ export class LoadPacker3D {
     };
   }
 
-  /**
-   * Finds the nearest valid stackable base to place `instanceId` onto (for the "Stack / Lift" button),
-   * even if the pallet is not currently overlapping a stackable base!
-   */
   findNearestStackTarget(rawVehicle, currentPlaced, instanceId, allowStacking = true) {
     if (!allowStacking) return null;
     const vehicle = normalizeVehicle(rawVehicle);
@@ -592,7 +633,6 @@ export class LoadPacker3D {
     const movingIdSet = new Set([instanceId, ...riderIds]);
     const stationary = currentPlaced.filter((p) => !movingIdSet.has(p.instanceId));
 
-    // Sort stackable stationary pallets by horizontal distance to `target`
     const candidates = stationary
       .filter((s) => s.isStackable && !s.isFragile && s.maxLoadOnTopKg > EPS)
       .map((s) => ({
@@ -618,9 +658,6 @@ export class LoadPacker3D {
     return null;
   }
 
-  /**
-   * Validates a single candidate pallet being added onto `existingPlaced` (used during auto-pack).
-   */
   evaluatePlacement(vehicle, existingPlaced, candidate, movingInstanceId, allowStackOnTop) {
     const errors = [];
     const collidingIds = [];
@@ -628,25 +665,23 @@ export class LoadPacker3D {
 
     const { x, y, z, lengthCm: len, widthCm: wid, heightCm: hei } = candidate;
 
-    if (x < -EPS || z < -EPS || y < -EPS) errors.push('Extends outside front/side/floor wall');
-    if (x + len > vehicle.lengthCm + EPS) errors.push('Extends past rear door');
-    if (z + wid > vehicle.widthCm + EPS) errors.push('Extends past right wall');
-    if (y + hei > vehicle.heightCm + EPS) errors.push(`Exceeds roof height (${vehicle.heightCm} cm)`);
-    if (hei > vehicle.doorHeightCm + EPS) errors.push(`Height exceeds rear door opening (${vehicle.doorHeightCm} cm)`);
-    if (y > EPS && !allowStackOnTop) errors.push('Stacking disabled');
+    if (x < -EPS || z < -EPS || y < -EPS) errors.push(t('errOutsideBoundary', { seq: candidate.sequenceNumber }));
+    if (x + len > vehicle.lengthCm + EPS) errors.push(t('errPastRear', { seq: candidate.sequenceNumber }));
+    if (z + wid > vehicle.widthCm + EPS) errors.push(t('errPastSide', { seq: candidate.sequenceNumber }));
+    if (y + hei > vehicle.heightCm + EPS) errors.push(t('errRoofHeight', { seq: candidate.sequenceNumber, cm: vehicle.heightCm }));
+    if (hei > vehicle.doorHeightCm + EPS) errors.push(t('errDoorHeight', { seq: candidate.sequenceNumber, cm: vehicle.doorHeightCm }));
+    if (y > EPS && !allowStackOnTop) errors.push(t('errStackingDisabled', { seq: candidate.sequenceNumber }));
 
-    // Wheel arches / interior obstacles
     for (const obs of vehicle.obstacles || []) {
       if (boxesOverlap3D(candidate, obs)) {
-        errors.push(`Collides with ${obs.label || 'interior obstacle'}`);
+        errors.push(t('errObstacle', { seq: candidate.sequenceNumber, label: translateObstacleLabel(obs) }));
       }
     }
 
-    // Collisions with other pallets
     for (const o of others) {
       if (boxesOverlap3D(candidate, o)) {
         collidingIds.push(o.instanceId);
-        errors.push(`Collides with #${o.sequenceNumber} ${o.name}`);
+        errors.push(t('errCollision', { seq: candidate.sequenceNumber, otherSeq: o.sequenceNumber, otherName: o.name }));
       }
     }
 
@@ -661,8 +696,8 @@ export class LoadPacker3D {
             if (!o.isStackable || o.isFragile) {
               errors.push(
                 o.isFragile
-                  ? `#${o.sequenceNumber} ${o.name} is fragile (top-only)`
-                  : `#${o.sequenceNumber} ${o.name} is not stackable`
+                  ? t('errOnFragile', { seq: candidate.sequenceNumber, otherSeq: o.sequenceNumber })
+                  : t('errOnNonStackable', { seq: candidate.sequenceNumber, otherSeq: o.sequenceNumber })
               );
             }
             supportedArea += area;
@@ -670,10 +705,9 @@ export class LoadPacker3D {
         }
       }
       if (supportedArea < reqArea * 0.85) {
-        errors.push('Insufficient support below (< 85% contact)');
+        errors.push(t('errSupport', { seq: candidate.sequenceNumber }));
       }
 
-      // Full recursive multi-tier stack weight check across ALL levels down to the floor!
       if (errors.length === 0) {
         const nextList = [...others, candidate];
         const loads = computeCumulativeLoadsOnTop(nextList);
@@ -681,10 +715,15 @@ export class LoadPacker3D {
           const loadAbove = loads.get(p.instanceId) || 0;
           if (loadAbove > EPS) {
             if (!p.isStackable || p.isFragile) {
-              errors.push(`#${p.sequenceNumber} ${p.name} cannot carry top load`);
+              errors.push(t('errCannotCarryTop', { seq: p.sequenceNumber, name: p.name }));
             } else if (loadAbove > p.maxLoadOnTopKg + EPS) {
               errors.push(
-                `Exceeds max stack weight (${Math.round(p.maxLoadOnTopKg)} kg) on #${p.sequenceNumber} ${p.name} (would carry ${Math.round(loadAbove)} kg)`
+                t('errOverloadedTop', {
+                  seq: p.sequenceNumber,
+                  name: p.name,
+                  load: Math.round(loadAbove),
+                  max: Math.round(p.maxLoadOnTopKg)
+                })
               );
             }
           }
@@ -696,8 +735,11 @@ export class LoadPacker3D {
   }
 
   /**
-   * Full-plan integrity check across EVERY placed pallet (catches collisions, floating pallets,
-   * boundary violations, wheel-arch hits, door height violations, and 3+ tier stack overloads).
+   * Full-plan integrity check:
+   * - Pallets COMPLETELY INSIDE the truck must obey interior walls, roof, door, wheel arches, collisions, & stacking.
+   * - Pallets COMPLETELY OUTSIDE the truck (pulled onto staging floor) are 100% VALID with ZERO wall/roof/door warnings
+   *   (only checked against y >= 0, collisions with other pallets, and stacking rules if stacked outside!).
+   * - Pallets STRADDLING a truck wall (half-in, half-out) are flagged as invalid!
    */
   validatePlanIntegrity(rawVehicle, placedPallets, allowStacking = true) {
     const vehicle = normalizeVehicle(rawVehicle);
@@ -705,37 +747,47 @@ export class LoadPacker3D {
     const collidingIds = new Set();
     const invalidIds = new Set();
 
-    // 1. Bounds, door height, wheel arches, support contact
     for (let i = 0; i < placedPallets.length; i++) {
       const p = placedPallets[i];
-      if (p.x < -EPS || p.z < -EPS || p.y < -EPS) {
+      const inside = isPalletInsideVehicle(vehicle, p);
+      const outside = isPalletCompletelyOutsideVehicle(vehicle, p);
+
+      if (p.y < -EPS) {
         invalidIds.add(p.instanceId);
-        errors.push(`#${p.sequenceNumber} extends outside front/side/floor boundary`);
-      }
-      if (p.x + p.lengthCm > vehicle.lengthCm + EPS) {
-        invalidIds.add(p.instanceId);
-        errors.push(`#${p.sequenceNumber} extends past rear door`);
-      }
-      if (p.z + p.widthCm > vehicle.widthCm + EPS) {
-        invalidIds.add(p.instanceId);
-        errors.push(`#${p.sequenceNumber} extends past side wall`);
-      }
-      if (p.y + p.heightCm > vehicle.heightCm + EPS) {
-        invalidIds.add(p.instanceId);
-        errors.push(`#${p.sequenceNumber} exceeds roof height (${vehicle.heightCm} cm)`);
-      }
-      if (p.heightCm > vehicle.doorHeightCm + EPS) {
-        invalidIds.add(p.instanceId);
-        errors.push(`#${p.sequenceNumber} exceeds rear door height (${vehicle.doorHeightCm} cm)`);
+        errors.push(t('errOutsideBoundary', { seq: p.sequenceNumber }));
       }
 
-      for (const obs of vehicle.obstacles || []) {
-        if (boxesOverlap3D(p, obs)) {
-          invalidIds.add(p.instanceId);
-          errors.push(`#${p.sequenceNumber} collides with ${obs.label || 'wheel arch'}`);
+      if (!inside && !outside) {
+        // Straddling a vehicle wall!
+        invalidIds.add(p.instanceId);
+        if (p.x + p.lengthCm > vehicle.lengthCm + EPS && p.x < vehicle.lengthCm - EPS) {
+          errors.push(t('errPastRear', { seq: p.sequenceNumber }));
+        } else if (p.z + p.widthCm > vehicle.widthCm + EPS || p.z < -EPS) {
+          errors.push(t('errPastSide', { seq: p.sequenceNumber }));
+        } else {
+          errors.push(t('errOutsideBoundary', { seq: p.sequenceNumber }));
         }
       }
 
+      // Roof, door & wheel-arch checks apply ONLY to pallets inside the vehicle
+      if (inside) {
+        if (p.y + p.heightCm > vehicle.heightCm + EPS) {
+          invalidIds.add(p.instanceId);
+          errors.push(t('errRoofHeight', { seq: p.sequenceNumber, cm: vehicle.heightCm }));
+        }
+        if (p.heightCm > vehicle.doorHeightCm + EPS) {
+          invalidIds.add(p.instanceId);
+          errors.push(t('errDoorHeight', { seq: p.sequenceNumber, cm: vehicle.doorHeightCm }));
+        }
+        for (const obs of vehicle.obstacles || []) {
+          if (boxesOverlap3D(p, obs)) {
+            invalidIds.add(p.instanceId);
+            errors.push(t('errObstacle', { seq: p.sequenceNumber, label: translateObstacleLabel(obs) }));
+          }
+        }
+      }
+
+      // Pallet-to-pallet collisions apply everywhere (inside and outside)
       for (let j = i + 1; j < placedPallets.length; j++) {
         const q = placedPallets[j];
         if (boxesOverlap3D(p, q)) {
@@ -743,14 +795,15 @@ export class LoadPacker3D {
           collidingIds.add(q.instanceId);
           invalidIds.add(p.instanceId);
           invalidIds.add(q.instanceId);
-          errors.push(`#${p.sequenceNumber} collides with #${q.sequenceNumber} ${q.name}`);
+          errors.push(t('errCollision', { seq: p.sequenceNumber, otherSeq: q.sequenceNumber, otherName: q.name }));
         }
       }
 
+      // Elevated support check
       if (p.y > EPS) {
         if (!allowStacking) {
           invalidIds.add(p.instanceId);
-          errors.push(`#${p.sequenceNumber} is elevated while stacking is disabled`);
+          errors.push(t('errStackingDisabled', { seq: p.sequenceNumber }));
         }
         const reqArea = p.lengthCm * p.widthCm;
         let supportedArea = 0;
@@ -763,8 +816,8 @@ export class LoadPacker3D {
                 invalidIds.add(p.instanceId);
                 errors.push(
                   o.isFragile
-                    ? `#${p.sequenceNumber} rests on fragile #${o.sequenceNumber}`
-                    : `#${p.sequenceNumber} rests on non-stackable #${o.sequenceNumber}`
+                    ? t('errOnFragile', { seq: p.sequenceNumber, otherSeq: o.sequenceNumber })
+                    : t('errOnNonStackable', { seq: p.sequenceNumber, otherSeq: o.sequenceNumber })
                 );
               }
               supportedArea += area;
@@ -773,23 +826,28 @@ export class LoadPacker3D {
         }
         if (supportedArea < reqArea * 0.85) {
           invalidIds.add(p.instanceId);
-          errors.push(`#${p.sequenceNumber} has insufficient base support (< 85%)`);
+          errors.push(t('errSupport', { seq: p.sequenceNumber }));
         }
       }
     }
 
-    // 2. Recursive transitive weight propagation across ALL tiers
+    // Recursive transitive load propagation across ALL tiers
     const loads = computeCumulativeLoadsOnTop(placedPallets);
     for (const p of placedPallets) {
       const loadAbove = loads.get(p.instanceId) || 0;
       if (loadAbove > EPS) {
         if (!p.isStackable || p.isFragile) {
           invalidIds.add(p.instanceId);
-          errors.push(`#${p.sequenceNumber} ${p.name} cannot support cargo above`);
+          errors.push(t('errCannotCarryTop', { seq: p.sequenceNumber, name: p.name }));
         } else if (loadAbove > p.maxLoadOnTopKg + EPS) {
           invalidIds.add(p.instanceId);
           errors.push(
-            `#${p.sequenceNumber} ${p.name} overloaded on top (${Math.round(loadAbove)} kg > max ${Math.round(p.maxLoadOnTopKg)} kg)`
+            t('errOverloadedTop', {
+              seq: p.sequenceNumber,
+              name: p.name,
+              load: Math.round(loadAbove),
+              max: Math.round(p.maxLoadOnTopKg)
+            })
           );
         }
       }
@@ -805,49 +863,54 @@ export class LoadPacker3D {
 
   recalculatePlan(rawVehicle, placedPallets, unplacedPallets = [], existingRecommendation = null, allowStacking = true) {
     const vehicle = normalizeVehicle(rawVehicle);
+    const tiers = computePalletTiers(placedPallets);
+
+    const enrichedPlaced = placedPallets.map((p) => ({
+      ...p,
+      tier: tiers.get(p.instanceId) || 1,
+      isOutsideVehicle: isPalletCompletelyOutsideVehicle(vehicle, p)
+    }));
+
+    // Only pallets INSIDE the truck count toward truck volume, LDM, floor area, weight, and axle load!
+    const loadedPallets = enrichedPlaced.filter((p) => !p.isOutsideVehicle);
+    const stagedOutsidePallets = enrichedPlaced.filter((p) => p.isOutsideVehicle);
+
     const totalVol = vehicleVolumeM3(vehicle);
-    const usedVolumeM3 = placedPallets.reduce(
+    const usedVolumeM3 = loadedPallets.reduce(
       (sum, p) => sum + (p.lengthCm * p.widthCm * p.heightCm) / 1_000_000,
       0
     );
     const volumeUtilizationPercent = totalVol > 0 ? (usedVolumeM3 / totalVol) * 100 : 0;
 
-    // Floor area occupied by floor-level pallets (excluding wheel-arch footprint from usable total if desired, using full bed area)
     const totalAreaM2 = (vehicle.lengthCm / 100) * (vehicle.widthCm / 100);
     const floorAreaM2 = Math.min(
       totalAreaM2,
-      placedPallets
+      loadedPallets
         .filter((p) => p.y <= EPS)
         .reduce((s, p) => s + (p.lengthCm * p.widthCm) / 10_000, 0)
     );
     const floorAreaPercent = totalAreaM2 > 0 ? (floorAreaM2 / totalAreaM2) * 100 : 0;
 
-    // True European standard Loading Meters (LDM) = floor footprint m² / 2.40 m standard width
     const usedLoadingMeters = floorAreaM2 / 2.4;
     const maxLoadingMeters = totalAreaM2 / 2.4;
     const loadingMeterPercent = maxLoadingMeters > 0 ? (usedLoadingMeters / maxLoadingMeters) * 100 : 0;
 
-    // Also report linear occupied bed length (front wall to rearmost cargo edge)
-    const maxOccupiedX = placedPallets.reduce((m, p) => Math.max(m, p.x + p.lengthCm), 0);
+    const maxOccupiedX = loadedPallets.reduce((m, p) => Math.max(m, p.x + p.lengthCm), 0);
     const occupiedLengthM = maxOccupiedX / 100;
     const maxLengthM = vehicle.lengthCm / 100;
 
-    const totalWeightKg = placedPallets.reduce((sum, p) => sum + p.weightKg, 0);
+    const totalWeightKg = loadedPallets.reduce((sum, p) => sum + p.weightKg, 0);
     const weightUtilizationPercent =
       vehicle.maxPayloadKg > 0 ? (totalWeightKg / vehicle.maxPayloadKg) * 100 : 0;
 
-    const axle = calculateAxleLoad(vehicle, placedPallets);
-    const integrity = this.validatePlanIntegrity(vehicle, placedPallets, allowStacking);
-    const tiers = computePalletTiers(placedPallets);
-
-    const enrichedPlaced = placedPallets.map((p) => ({
-      ...p,
-      tier: tiers.get(p.instanceId) || 1
-    }));
+    const axle = calculateAxleLoad(vehicle, loadedPallets);
+    const integrity = this.validatePlanIntegrity(vehicle, enrichedPlaced, allowStacking);
 
     return {
       vehicle,
       placedPallets: enrichedPlaced,
+      loadedPallets,
+      stagedOutsidePallets,
       unplacedPallets,
       usedVolumeM3,
       totalVolumeM3: totalVol,
@@ -872,7 +935,7 @@ export class LoadPacker3D {
     };
   }
 
-  snapCoordinates(vehicle, others, rawX, rawY, rawZ, len, wid, snapThresholdCm, allowStacking = true) {
+  snapCoordinates(vehicle, others, rawX, rawY, rawZ, len, wid, snapThresholdCm, allowStacking = true, isOutside = false) {
     let bestX = rawX;
     let bestY = Math.max(0, rawY);
     let bestZ = rawZ;
@@ -905,9 +968,11 @@ export class LoadPacker3D {
     }
 
     let bestDeltaX = snapThresholdCm + 1;
-    const xCands = [0, vehicle.lengthCm - len];
-    for (const obs of vehicle.obstacles || []) {
-      xCands.push(obs.x + obs.lengthCm, obs.x - len);
+    const xCands = isOutside ? [0, vehicle.lengthCm + 18] : [0, vehicle.lengthCm - len];
+    if (!isOutside) {
+      for (const obs of vehicle.obstacles || []) {
+        xCands.push(obs.x + obs.lengthCm, obs.x - len);
+      }
     }
     for (const o of others) {
       xCands.push(o.x + o.lengthCm, o.x - len, o.x);
@@ -921,9 +986,13 @@ export class LoadPacker3D {
     }
 
     let bestDeltaZ = snapThresholdCm + 1;
-    const zCands = [0, vehicle.widthCm - wid];
-    for (const obs of vehicle.obstacles || []) {
-      zCands.push(obs.z + obs.widthCm, obs.z - wid);
+    const zCands = isOutside
+      ? [vehicle.widthCm + 18, -wid - 18]
+      : [0, vehicle.widthCm - wid];
+    if (!isOutside) {
+      for (const obs of vehicle.obstacles || []) {
+        zCands.push(obs.z + obs.widthCm, obs.z - wid);
+      }
     }
     for (const o of others) {
       zCands.push(o.z + o.widthCm, o.z - wid, o.z);
@@ -950,18 +1019,16 @@ export class LoadPacker3D {
   }
 }
 
-/**
- * Real Static-Moment Axle / Kingpin Load Calculator (ΣM = 0).
- * For shipping containers (hasAxles = false), computes Longitudinal & Lateral CoG balance.
- */
 export function calculateAxleLoad(rawVehicle, placedPallets) {
   const vehicle = normalizeVehicle(rawVehicle);
+  const frontLbl = translateAxleLabel(vehicle.frontAxleLabel || 'Front Axle');
+  const rearLbl = translateAxleLabel(vehicle.rearAxleLabel || 'Rear Axle');
 
   if (!placedPallets.length) {
     return {
       hasAxles: vehicle.hasAxles,
-      frontAxleLabel: vehicle.frontAxleLabel || 'Front Axle',
-      rearAxleLabel: vehicle.rearAxleLabel || 'Rear Axle',
+      frontAxleLabel: frontLbl,
+      rearAxleLabel: rearLbl,
       frontAxleMaxKg: vehicle.frontAxleMaxKg || 0,
       rearAxleMaxKg: vehicle.rearAxleMaxKg || 0,
       totalWeightKg: 0,
@@ -991,18 +1058,22 @@ export function calculateAxleLoad(rawVehicle, placedPallets) {
   const cogPercent = (cogXCm / vehicle.lengthCm) * 100;
   const lateralOffsetPercent = ((cogZCm - vehicle.widthCm / 2) / vehicle.widthCm) * 100;
 
-  // Shipping containers (no axles — report ISO container CoG balance)
   if (!vehicle.hasAxles) {
     const warnings = [];
-    if (cogPercent < 40) warnings.push('Front-heavy container CoG (< 40% length).');
-    else if (cogPercent > 60) warnings.push('Rear-heavy container CoG (> 60% length).');
+    if (cogPercent < 40) warnings.push(t('warnContFront'));
+    else if (cogPercent > 60) warnings.push(t('warnContRear'));
     if (Math.abs(lateralOffsetPercent) > 10) {
-      warnings.push(`Lateral imbalance (${lateralOffsetPercent > 0 ? 'right' : 'left'} ${Math.abs(lateralOffsetPercent).toFixed(0)}%).`);
+      warnings.push(
+        t('warnContLat', {
+          side: lateralOffsetPercent > 0 ? t('sideRight') : t('sideLeft'),
+          pct: Math.abs(lateralOffsetPercent).toFixed(0)
+        })
+      );
     }
     return {
       hasAxles: false,
-      frontAxleLabel: 'Front Half',
-      rearAxleLabel: 'Rear Half',
+      frontAxleLabel: frontLbl,
+      rearAxleLabel: rearLbl,
       frontAxleMaxKg: 0,
       rearAxleMaxKg: 0,
       totalWeightKg: totalWeight,
@@ -1020,7 +1091,6 @@ export function calculateAxleLoad(rawVehicle, placedPallets) {
     };
   }
 
-  // Real static moment equilibrium around front axle/kingpin & rear axle/bogie
   const xFront = vehicle.frontAxlePosCm;
   const xRear = vehicle.rearAxlePosCm;
   const wheelbase = Math.max(10, xRear - xFront);
@@ -1036,28 +1106,28 @@ export function calculateAxleLoad(rawVehicle, placedPallets) {
 
   if (frontAxleKg < -EPS) {
     isAxleOverloaded = true;
-    warnings.push(`Negative ${vehicle.frontAxleLabel} load (${Math.round(frontAxleKg)} kg) — rear tipping / hitch lift risk!`);
+    warnings.push(t('warnNegFront', { label: frontLbl, kg: Math.round(frontAxleKg) }));
   } else if (vehicle.frontAxleMaxKg > 0 && frontAxleKg > vehicle.frontAxleMaxKg + EPS) {
     isAxleOverloaded = true;
-    warnings.push(`${vehicle.frontAxleLabel} cargo share (${Math.round(frontAxleKg)} kg) exceeds limit (${Math.round(vehicle.frontAxleMaxKg)} kg).`);
+    warnings.push(t('warnOverFront', { label: frontLbl, kg: Math.round(frontAxleKg), max: Math.round(vehicle.frontAxleMaxKg) }));
   }
 
   if (rearAxleKg < -EPS) {
     isAxleOverloaded = true;
-    warnings.push(`Negative ${vehicle.rearAxleLabel} load — front tipping risk!`);
+    warnings.push(t('warnNegRear', { label: rearLbl }));
   } else if (vehicle.rearAxleMaxKg > 0 && rearAxleKg > vehicle.rearAxleMaxKg + EPS) {
     isAxleOverloaded = true;
-    warnings.push(`${vehicle.rearAxleLabel} cargo share (${Math.round(rearAxleKg)} kg) exceeds limit (${Math.round(vehicle.rearAxleMaxKg)} kg).`);
+    warnings.push(t('warnOverRear', { label: rearLbl, kg: Math.round(rearAxleKg), max: Math.round(vehicle.rearAxleMaxKg) }));
   }
 
   if (Math.abs(lateralOffsetPercent) > 12) {
-    warnings.push(`Lateral CoG off-center (${Math.abs(lateralOffsetPercent).toFixed(0)}%).`);
+    warnings.push(t('warnLatCog', { pct: Math.abs(lateralOffsetPercent).toFixed(0) }));
   }
 
   return {
     hasAxles: true,
-    frontAxleLabel: vehicle.frontAxleLabel || 'Front Axle',
-    rearAxleLabel: vehicle.rearAxleLabel || 'Rear Axle',
+    frontAxleLabel: frontLbl,
+    rearAxleLabel: rearLbl,
     frontAxleMaxKg: vehicle.frontAxleMaxKg || 0,
     rearAxleMaxKg: vehicle.rearAxleMaxKg || 0,
     totalWeightKg: totalWeight,

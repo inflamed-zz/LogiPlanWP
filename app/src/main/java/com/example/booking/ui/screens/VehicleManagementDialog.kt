@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.booking.data.local.VehicleProfileEntity
 import com.example.booking.data.model.VehicleSpec
+import com.example.booking.ui.i18n.LocalAppStrings
 
 @Composable
 fun VehicleManagementDialog(
@@ -51,6 +52,7 @@ fun VehicleManagementDialog(
     onSaveCustomVehicle: (String, String, Float, Float, Float, Float) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     var tabIndex by remember { mutableIntStateOf(0) }
 
     var customName by remember { mutableStateOf("") }
@@ -71,7 +73,7 @@ fun VehicleManagementDialog(
                     modifier = Modifier.size(28.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Fleet & Vehicle Management")
+                Text(s.fleetManagement)
             }
         },
         text = {
@@ -80,12 +82,12 @@ fun VehicleManagementDialog(
                     Tab(
                         selected = tabIndex == 0,
                         onClick = { tabIndex = 0 },
-                        text = { Text("Preset Fleet") }
+                        text = { Text(s.presetFleet) }
                     )
                     Tab(
                         selected = tabIndex == 1,
                         onClick = { tabIndex = 1 },
-                        text = { Text("Custom Override") }
+                        text = { Text(s.customOverride) }
                     )
                 }
 
@@ -148,8 +150,8 @@ fun VehicleManagementDialog(
                         OutlinedTextField(
                             value = customName,
                             onValueChange = { customName = it },
-                            label = { Text("Vehicle Name / Reference") },
-                            placeholder = { Text("e.g. Special Lowbed Trailer") },
+                            label = { Text(s.vehicleNameRef) },
+                            placeholder = { Text("Special Lowbed Trailer") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -158,14 +160,14 @@ fun VehicleManagementDialog(
                             OutlinedTextField(
                                 value = customLength,
                                 onValueChange = { customLength = it },
-                                label = { Text("Length (cm)") },
+                                label = { Text(s.lengthCm) },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
                             OutlinedTextField(
                                 value = customWidth,
                                 onValueChange = { customWidth = it },
-                                label = { Text("Width (cm)") },
+                                label = { Text(s.widthCm) },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
@@ -175,14 +177,14 @@ fun VehicleManagementDialog(
                             OutlinedTextField(
                                 value = customHeight,
                                 onValueChange = { customHeight = it },
-                                label = { Text("Height (cm)") },
+                                label = { Text(s.heightCm) },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
                             OutlinedTextField(
                                 value = customMaxWeight,
                                 onValueChange = { customMaxWeight = it },
-                                label = { Text("Max Payload (kg)") },
+                                label = { Text(s.maxPayloadKg) },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
@@ -202,7 +204,7 @@ fun VehicleManagementDialog(
                         ) {
                             Icon(imageVector = Icons.Default.Add, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Save Custom Vehicle")
+                            Text(s.saveCustomVehicle)
                         }
                     }
                 }
@@ -210,7 +212,7 @@ fun VehicleManagementDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close")
+                Text(s.close)
             }
         }
     )

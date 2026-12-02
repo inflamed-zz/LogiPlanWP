@@ -54,6 +54,7 @@ import com.example.booking.data.model.LoadPlanResult
 import com.example.booking.data.model.PackerOptions
 import com.example.booking.data.model.VehicleSpec
 import com.example.booking.domain.packing.AxleLoadCalculator
+import com.example.booking.ui.i18n.LocalAppStrings
 import com.example.booking.ui.theme.LoggyAmberWarning
 import com.example.booking.ui.theme.LoggyCardBg
 import com.example.booking.ui.theme.LoggyDarkBg
@@ -76,6 +77,7 @@ fun LoggyControlPanel(
     onRemoveCargoItem: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val s = LocalAppStrings.current
     var axleLoadEnabled by remember { mutableStateOf(true) }
 
     Column(
@@ -105,7 +107,7 @@ fun LoggyControlPanel(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (plan.isOverweight) "OVERWEIGHT / CAPACITY EXCEEDED" else "OVERFLOW ALERT (${plan.unplacedPallets.size} UNPLACED)",
+                            text = if (plan.isOverweight) s.overweightExceeded else "${s.overflowAlert} (${plan.unplacedPallets.size})",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color(0xFFFCA5A5)
@@ -126,7 +128,7 @@ fun LoggyControlPanel(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "Switch to ${targetVehicle.name}",
+                                    text = "${s.switchTo} ${targetVehicle.name}",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = LoggyDarkBg
@@ -156,7 +158,7 @@ fun LoggyControlPanel(
 
         // --- SETTINGS SECTION ---
         Text(
-            text = "PACKING ENGINE",
+            text = s.packingEngine,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
@@ -167,14 +169,14 @@ fun LoggyControlPanel(
             colors = CardDefaults.cardColors(containerColor = LoggyCardBg)
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
-                SettingToggleRow("Load stacking", packerOptions.allowStacking) { enabled ->
+                SettingToggleRow(s.loadStacking, packerOptions.allowStacking) { enabled ->
                     onUpdatePackerOptions { it.copy(allowStacking = enabled) }
                 }
-                SettingToggleRow("90° auto-rotation", packerOptions.allowRotation90) { enabled ->
+                SettingToggleRow(s.autoRotation90, packerOptions.allowRotation90) { enabled ->
                     onUpdatePackerOptions { it.copy(allowRotation90 = enabled) }
                 }
-                SettingToggleRow("Axle load analysis", axleLoadEnabled) { axleLoadEnabled = it }
-                SettingToggleRow("Magnetic snap", packerOptions.enableSnapping) { enabled ->
+                SettingToggleRow(s.axleLoadAnalysis, axleLoadEnabled) { axleLoadEnabled = it }
+                SettingToggleRow(s.magneticSnap, packerOptions.enableSnapping) { enabled ->
                     onUpdatePackerOptions { it.copy(enableSnapping = enabled) }
                 }
             }
@@ -189,13 +191,13 @@ fun LoggyControlPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "VEHICLE & CAPACITY",
+                text = s.vehicleAndCapacity,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
             )
             TextButton(onClick = onSelectVehicle) {
-                Text("CHANGE", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text(s.change, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             }
         }
 
@@ -215,42 +217,43 @@ fun LoggyControlPanel(
                         modifier = Modifier.weight(1f)
                     )
                     Surface(
-                        color = if (plan.fitsCompletely && !plan.isOverweight) LoggyNeonGreen.copy(alpha = 0.18f) else LoggyRedError.copy(alpha = 0.2f),
+                        color = if (plan.fitsCompletely && !plan.isOverweight && !plan.hasInvalidPlacements) LoggyNeonGreen.copy(alpha = 0.18f) else LoggyRedError.copy(alpha = 0.2f),
                         shape = RoundedCornerShape(6.dp)
                     ) {
                         Text(
-                            text = if (plan.fitsCompletely && !plan.isOverweight) "FITS" else "OVERFLOW",
+                            text = if (plan.fitsCompletely && !plan.isOverweight && !plan.hasInvalidPlacements) s.fits else s.overflow,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = if (plan.fitsCompletely && !plan.isOverweight) LoggyNeonGreen else LoggyRedError,
+                            color = if (plan.fitsCompletely && !plan.isOverweight && !plan.hasInvalidPlacements) LoggyNeonGreen else LoggyRedError,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
                 }
+                val loadedCount = plan.placedPallets.count { !it.isOutsideVehicle }
                 Text(
-                    text = "${activeVehicle.lengthCm.toInt()}×${activeVehicle.widthCm.toInt()}×${activeVehicle.heightCm.toInt()} cm • Placed ${plan.placedPallets.size}/${plan.placedPallets.size + plan.unplacedPallets.size}",
+                    text = "${activeVehicle.lengthCm.toInt()}×${activeVehicle.widthCm.toInt()}×${activeVehicle.heightCm.toInt()} cm • ${s.placedOf} $loadedCount/${plan.placedPallets.size + plan.unplacedPallets.size}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                val surfaceUsedM2 = (plan.usedLoadingMeters * (activeVehicle.widthCm / 100.0))
+                val surfaceUsedM2 = plan.usedLoadingMeters * 2.4
                 val surfaceTotalM2 = ((activeVehicle.lengthCm / 100.0) * (activeVehicle.widthCm / 100.0))
                 val surfacePercent = if (surfaceTotalM2 > 0) (surfaceUsedM2 / surfaceTotalM2) * 100.0 else 0.0
 
-                MetricProgressRow("Floor Area", "${"%.2f".format(surfaceUsedM2)} / ${"%.2f".format(surfaceTotalM2)} m²", surfacePercent.toFloat())
-                MetricProgressRow("Volume", "${"%.2f".format(plan.usedVolumeM3)} / ${"%.2f".format(plan.vehicle.totalVolumeM3)} m³", plan.volumeUtilizationPercent.toFloat())
-                MetricProgressRow("Weight", "${plan.totalWeightKg.toInt()} / ${plan.vehicle.maxPayloadKg.toInt()} kg", plan.weightUtilizationPercent.toFloat())
-                MetricProgressRow("Loading Meters", "${"%.2f".format(plan.usedLoadingMeters)} / ${"%.2f".format(plan.vehicle.totalLoadingMeters)} LDM", plan.loadingMeterPercent.toFloat())
+                MetricProgressRow(s.floorArea, "${"%.2f".format(surfaceUsedM2)} / ${"%.2f".format(surfaceTotalM2)} m²", surfacePercent.toFloat())
+                MetricProgressRow(s.volume, "${"%.2f".format(plan.usedVolumeM3)} / ${"%.2f".format(plan.vehicle.totalVolumeM3)} m³", plan.volumeUtilizationPercent.toFloat())
+                MetricProgressRow(s.weight, "${plan.totalWeightKg.toInt()} / ${plan.vehicle.maxPayloadKg.toInt()} kg", plan.weightUtilizationPercent.toFloat())
+                MetricProgressRow(s.loadingMeters, "${"%.2f".format(plan.usedLoadingMeters)} / ${"%.2f".format(plan.vehicle.totalLoadingMeters)} LDM", plan.loadingMeterPercent.toFloat())
 
-                if (axleLoadEnabled && plan.placedPallets.isNotEmpty()) {
-                    val axle = AxleLoadCalculator.calculate(activeVehicle, plan.placedPallets)
+                if (axleLoadEnabled && loadedCount > 0) {
+                    val axle = AxleLoadCalculator.calculate(activeVehicle, plan.placedPallets.filter { !it.isOutsideVehicle })
                     Spacer(modifier = Modifier.height(6.dp))
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Axle Load & Center of Gravity",
+                        text = s.axleLoadCog,
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, color = Color.White)
                     )
                     Row(
@@ -258,12 +261,12 @@ fun LoggyControlPanel(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Front: ${axle.frontAxleKg.toInt()} kg (${"%.1f".format(axle.frontAxlePercent)}%)",
+                            text = "${axle.frontAxleLabel}: ${axle.frontAxleKg.toInt()} kg (${"%.1f".format(axle.frontAxlePercent)}%)",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "Rear: ${axle.rearAxleKg.toInt()} kg (${"%.1f".format(axle.rearAxlePercent)}%)",
+                            text = "${axle.rearAxleLabel}: ${axle.rearAxleKg.toInt()} kg (${"%.1f".format(axle.rearAxlePercent)}%)",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -288,7 +291,7 @@ fun LoggyControlPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "SHIPMENT ORDER (${cargoItems.sumOf { it.quantity }} UNITS)",
+                text = "${s.shipmentOrder} (${cargoItems.sumOf { it.quantity }} ${s.units})",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
@@ -300,7 +303,7 @@ fun LoggyControlPanel(
                 ) {
                     Icon(imageVector = Icons.Default.GridOn, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("CSV", fontSize = 10.sp)
+                    Text(s.csv, fontSize = 10.sp)
                 }
 
                 Button(
@@ -309,7 +312,7 @@ fun LoggyControlPanel(
                 ) {
                     Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("ADD", fontSize = 10.sp)
+                    Text(s.add, fontSize = 10.sp)
                 }
             }
         }
@@ -322,7 +325,7 @@ fun LoggyControlPanel(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "No pallets added yet",
+                    text = s.noPalletsYet,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -331,9 +334,9 @@ fun LoggyControlPanel(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 cargoItems.forEach { item ->
                     val ruleTag = when {
-                        item.isFragile -> "FRAGILE • TOP ONLY"
-                        item.isStackable -> "STACKABLE ≤ ${item.maxStackWeightKg.toInt()}kg"
-                        else -> "NON-STACKABLE"
+                        item.isFragile -> s.fragileTopOnly
+                        item.isStackable -> "${s.stackableMax} ${item.maxStackWeightKg.toInt()}kg"
+                        else -> s.nonStackable
                     }
                     Card(
                         modifier = Modifier.fillMaxWidth(),

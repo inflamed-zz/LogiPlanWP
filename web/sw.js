@@ -1,5 +1,5 @@
 // LogiPlanWP Service Worker — enables PWA installation and offline caching
-const CACHE_NAME = 'logiplanwp-v4';
+const CACHE_NAME = 'logiplanwp-v5';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const PRECACHE_ASSETS = [
   './manifest.webmanifest',
   './js/app.js',
   './js/data.js',
+  './js/i18n.js',
   './js/packer.js',
   './js/renderer3d.js',
   './assets/wp-logo.png',

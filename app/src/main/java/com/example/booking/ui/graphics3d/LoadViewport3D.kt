@@ -64,6 +64,7 @@ import com.example.booking.data.model.PlacedPallet
 import com.example.booking.data.model.UnplacedPallet
 import com.example.booking.data.model.VehicleSpec
 import com.example.booking.domain.packing.LoadPacker3D
+import com.example.booking.ui.i18n.LocalAppStrings
 import com.example.booking.ui.theme.LoggyCardBg
 import com.example.booking.ui.theme.LoggyDarkBg
 import com.example.booking.ui.theme.LoggyNeonGreen
@@ -219,6 +220,7 @@ fun LoadViewport3D(
     onPlanUpdated: (LoadPlanResult, ManualMoveOutcome?) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val s = LocalAppStrings.current
     val textMeasurer = rememberTextMeasurer()
 
     var camera by remember { mutableStateOf(ViewportCamera()) }
@@ -315,7 +317,7 @@ fun LoadViewport3D(
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text(
-                        text = "Placement Warning: ${outcome.validationErrors.joinToString(" • ")}",
+                        text = "${s.placementWarning}: ${outcome.validationErrors.joinToString(" • ")}",
                         color = Color(0xFFFECACA),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
@@ -523,7 +525,7 @@ fun LoadViewport3D(
             }
 
             Text(
-                text = "Scroll / Pinch to zoom • Drag empty space to orbit • Click & drag pallet to move • Tap pallet to rotate",
+                text = s.viewportHint,
                 color = Color(0xFF94A3B8),
                 fontSize = 11.sp,
                 modifier = Modifier
@@ -545,6 +547,7 @@ private fun ViewportToolbar(
     onRotateSelected: () -> Unit,
     onToggleStackTier: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -555,22 +558,22 @@ private fun ViewportToolbar(
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ToolbarPillButton(
-                text = "Isometric",
+                text = s.isometric,
                 isSelected = camera.yawDeg == -35f && camera.pitchDeg == 24f,
                 onClick = { onCameraChange(ViewportCamera(yawDeg = -35f, pitchDeg = 24f, zoom = 1.0f)) }
             )
             ToolbarPillButton(
-                text = "Top",
+                text = s.top,
                 isSelected = camera.pitchDeg >= 78f,
                 onClick = { onCameraChange(camera.copy(yawDeg = 0f, pitchDeg = 82f, panOffset = Offset.Zero)) }
             )
             ToolbarPillButton(
-                text = "Side",
+                text = s.side,
                 isSelected = camera.yawDeg == 0f && camera.pitchDeg <= 10f,
                 onClick = { onCameraChange(camera.copy(yawDeg = 0f, pitchDeg = 6f, panOffset = Offset.Zero)) }
             )
             ToolbarPillButton(
-                text = "Rear",
+                text = s.rear,
                 isSelected = abs(camera.yawDeg - 90f) < 1f && camera.pitchDeg <= 15f,
                 onClick = { onCameraChange(camera.copy(yawDeg = 90f, pitchDeg = 10f, panOffset = Offset.Zero)) }
             )
@@ -596,7 +599,7 @@ private fun ViewportToolbar(
                 ) {
                     Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Rotate 90°", fontSize = 11.sp, color = Color.White)
+                    Text(s.rotate90, fontSize = 11.sp, color = Color.White)
                 }
 
                 Button(
@@ -607,12 +610,19 @@ private fun ViewportToolbar(
                 ) {
                     Icon(imageVector = Icons.Default.SwapVert, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(if (selectedPallet.y > 0.5) "Drop Floor" else "Stack Top", fontSize = 11.sp, color = Color.White)
+                    Text(if (selectedPallet.y > 0.5) s.dropFloor else s.stackTop, fontSize = 11.sp, color = Color.White)
                 }
             }
+        } else if (moveOutcome?.pallet?.isOutsideVehicle == true) {
+            Text(
+                text = s.parkedOutside,
+                color = LoggyNeonGreen,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
         } else if (moveOutcome?.snappedToFloor == true) {
             Text(
-                text = "Snapped to Floor (Y = 0)",
+                text = s.snappedFloor,
                 color = LoggyNeonGreen,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold

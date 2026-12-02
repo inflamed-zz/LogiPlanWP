@@ -25,7 +25,7 @@
           <img src="assets/wp-logo.png" alt="LogiPlan WP" class="wp-logo-img" />
         </div>
         <div class="divider-v"></div>
-        <button id="btnQuickVehicle" class="vehicle-pill" title="Change or customize vehicle">
+        <button id="btnQuickVehicle" class="vehicle-pill">
           <span class="pill-badge" id="topbarVehicleCategory">SEMI-TRAILER</span>
           <span class="pill-name" id="topbarVehicleName">Standard Semi-Trailer (13.6m)</span>
           <span class="pill-dims mono" id="topbarVehicleDims">1360 × 248 × 270 cm</span>
@@ -33,31 +33,35 @@
       </div>
 
       <nav class="topbar-actions">
+        <button id="btnLangToggle" class="btn btn-ghost lang-btn" title="Switch language / Byt språk">
+          <span id="langFlagSlot"></span>
+          <span id="langCodeLabel" class="mono">SV</span>
+        </button>
         <button id="btnOpenFleet" class="btn btn-ghost">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13" rx="1"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
-          <span>Fleet</span>
+          <span data-i18n="navFleet">Fleet</span>
         </button>
         <button id="btnOpenTemplates" class="btn btn-ghost">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
-          <span>Templates</span>
+          <span data-i18n="navTemplates">Templates</span>
           <span class="count-chip" id="templateCountBadge">6</span>
         </button>
         <button id="btnOpenOrders" class="btn btn-ghost">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-          <span>Saved Orders</span>
+          <span data-i18n="navSavedOrders">Saved Orders</span>
           <span class="count-chip" id="orderCountBadge">0</span>
         </button>
         <button id="btnOpenCsv" class="btn btn-ghost">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
-          <span>Import CSV</span>
+          <span data-i18n="navImportCsv">Import CSV</span>
         </button>
-        <button id="btnInstallPwa" class="btn btn-primary hidden" title="Install LogiPlanWP App">
+        <button id="btnInstallPwa" class="btn btn-primary hidden">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span>Install App</span>
+          <span data-i18n="navInstallApp">Install App</span>
         </button>
         <button id="btnPrintPdf" class="btn btn-accent">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-          <span>Load Plan PDF</span>
+          <span data-i18n="navLoadPlanPdf">Load Plan PDF</span>
         </button>
       </nav>
     </header>
@@ -66,34 +70,33 @@
     <main class="workspace">
       <!-- LEFT PANEL: CARGO ORDER BUILDER & VEHICLE OVERRIDE -->
       <aside class="panel panel-left">
-        <!-- Quick Vehicle Custom Override -->
         <section class="panel-section">
           <div class="section-header">
-            <span class="section-label">VEHICLE DIMENSIONS (LIVE OVERRIDE)</span>
-            <button id="btnToggleVehicleOverride" class="link-btn">Edit</button>
+            <span class="section-label" data-i18n="secVehicleOverride">VEHICLE DIMENSIONS (LIVE OVERRIDE)</span>
+            <button id="btnToggleVehicleOverride" class="link-btn" data-i18n="btnEdit">Edit</button>
           </div>
           <div id="vehicleOverrideDrawer" class="override-drawer hidden">
             <div class="grid-2">
               <label class="field">
-                <span>Length (cm)</span>
-                <input type="number" id="ovLength" min="100" max="2000" step="1" />
+                <span data-i18n="lblLengthCm">Length (cm)</span>
+                <input type="number" id="ovLength" min="100" max="2500" step="1" />
               </label>
               <label class="field">
-                <span>Width (cm)</span>
+                <span data-i18n="lblWidthCm">Width (cm)</span>
                 <input type="number" id="ovWidth" min="80" max="400" step="1" />
               </label>
               <label class="field">
-                <span>Height (cm)</span>
+                <span data-i18n="lblHeightCm">Height (cm)</span>
                 <input type="number" id="ovHeight" min="80" max="450" step="1" />
               </label>
               <label class="field">
-                <span>Max Weight (kg)</span>
+                <span data-i18n="lblMaxWeightKg">Max Weight (kg)</span>
                 <input type="number" id="ovPayload" min="200" max="60000" step="50" />
               </label>
             </div>
             <div class="override-actions">
-              <button id="btnApplyOverride" class="btn btn-sm btn-primary">Apply Live</button>
-              <button id="btnSaveOverrideAsPreset" class="btn btn-sm btn-ghost">Save as Preset</button>
+              <button id="btnApplyOverride" class="btn btn-sm btn-primary" data-i18n="btnApplyLive">Apply Live</button>
+              <button id="btnSaveOverrideAsPreset" class="btn btn-sm btn-ghost" data-i18n="btnSaveAsPreset">Save as Preset</button>
             </div>
           </div>
         </section>
@@ -101,26 +104,26 @@
         <!-- Packing Rules -->
         <section class="panel-section">
           <div class="section-header">
-            <span class="section-label">PACKING & VIEWPORT RULES</span>
+            <span class="section-label" data-i18n="secPackingRules">PACKING &amp; VIEWPORT RULES</span>
           </div>
           <div class="toggles-card">
             <label class="toggle-row">
-              <span>Allow Stacking</span>
+              <span data-i18n="optAllowStacking">Allow Stacking</span>
               <input type="checkbox" id="optStacking" checked />
               <span class="switch"></span>
             </label>
             <label class="toggle-row">
-              <span>90° Auto-Rotation</span>
+              <span data-i18n="optAutoRotation">90° Auto-Rotation</span>
               <input type="checkbox" id="optRotation" checked />
               <span class="switch"></span>
             </label>
             <label class="toggle-row">
-              <span>Magnetic Snap (8 cm)</span>
+              <span data-i18n="optMagneticSnap">Magnetic Snap (8 cm)</span>
               <input type="checkbox" id="optSnap" checked />
               <span class="switch"></span>
             </label>
             <label class="toggle-row">
-              <span>Show CoG &amp; Axle Lines</span>
+              <span data-i18n="optShowCog">Show CoG &amp; Axle Lines</span>
               <input type="checkbox" id="optShowCog" checked />
               <span class="switch"></span>
             </label>
@@ -130,59 +133,50 @@
         <!-- Shipment Order Builder -->
         <section class="panel-section order-section">
           <div class="section-header">
-            <span class="section-label">SHIPMENT ORDER <span id="orderUnitsSummary" class="mono muted">(0 units)</span></span>
+            <span class="section-label"><span data-i18n="secShipmentOrder">SHIPMENT ORDER</span> <span id="orderUnitsSummary" class="mono muted">(0 units)</span></span>
             <div class="inline-btns">
-              <button id="btnClearOrder" class="link-btn danger" title="Clear all cargo">Clear</button>
-              <button id="btnAddCargo" class="btn btn-xs btn-primary">+ Add Cargo</button>
+              <button id="btnClearOrder" class="link-btn danger" data-i18n="btnClear">Clear</button>
+              <button id="btnAddCargo" class="btn btn-xs btn-primary" data-i18n="btnAddCargo">+ Add Cargo</button>
             </div>
           </div>
 
-          <!-- Quick Template Chips -->
-          <div id="quickTemplateStrip" class="quick-templates" title="Click to add 1 unit from template"></div>
-
-          <!-- Cargo Items List -->
+          <div id="quickTemplateStrip" class="quick-templates"></div>
           <div id="cargoList" class="cargo-list"></div>
         </section>
       </aside>
 
       <!-- CENTER: INTERACTIVE 3D VIEWPORT -->
       <section class="viewport-stage">
-        <!-- Viewport Top HUD -->
         <div class="viewport-toolbar">
-          <div class="camera-pills" role="group" aria-label="Camera Presets">
-            <button class="cam-btn active" data-cam="iso">Isometric</button>
-            <button class="cam-btn" data-cam="top">Top</button>
-            <button class="cam-btn" data-cam="side">Side</button>
-            <button class="cam-btn" data-cam="rear">Rear</button>
-            <button class="cam-btn" data-cam="front">Front</button>
+          <div class="camera-pills" role="group">
+            <button class="cam-btn active" data-cam="iso" data-i18n="camIso">Isometric</button>
+            <button class="cam-btn" data-cam="top" data-i18n="camTop">Top</button>
+            <button class="cam-btn" data-cam="side" data-i18n="camSide">Side</button>
+            <button class="cam-btn" data-cam="rear" data-i18n="camRear">Rear</button>
+            <button class="cam-btn" data-cam="front" data-i18n="camFront">Front</button>
           </div>
 
           <div class="viewport-actions">
-            <button id="btnZoomOut" class="icon-btn" title="Zoom Out (-)">−</button>
+            <button id="btnZoomOut" class="icon-btn">−</button>
             <span id="zoomReadout" class="mono zoom-readout">100%</span>
-            <button id="btnZoomIn" class="icon-btn" title="Zoom In (+)">+</button>
+            <button id="btnZoomIn" class="icon-btn">+</button>
             <div class="divider-v small"></div>
             <button id="btnAutoPack" class="btn btn-sm btn-primary">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-              <span>Calculate &amp; Auto-Load</span>
+              <span data-i18n="btnAutoLoad">Calculate &amp; Auto-Load</span>
             </button>
           </div>
         </div>
 
-        <!-- Validation / Collision Banner -->
         <div id="viewportWarningBanner" class="viewport-warning hidden"></div>
 
-        <!-- 3D Canvas Container -->
         <div class="canvas-wrap" id="canvasWrap">
-          <!-- Soft faded Wellplast top-center backdrop -->
           <div class="viewport-bg-backdrop" aria-hidden="true"></div>
 
           <canvas id="viewport3d"></canvas>
 
-          <!-- Hover Tooltip -->
           <div id="hoverTooltip" class="hover-tooltip hidden"></div>
 
-          <!-- Selected Pallet Floating Inspector -->
           <div id="palletInspector" class="pallet-inspector hidden">
             <div class="inspector-head">
               <div class="inspector-title-row">
@@ -190,43 +184,42 @@
                 <strong id="inspTitle">#1 Pallet</strong>
                 <span id="inspRuleBadge" class="rule-pill">STACKABLE</span>
               </div>
-              <button id="btnCloseInspector" class="icon-btn xs" title="Deselect (Esc)">✕</button>
+              <button id="btnCloseInspector" class="icon-btn xs">✕</button>
             </div>
             <div class="inspector-coords mono" id="inspCoords">X: 0 cm • Y: 0 cm • Z: 0 cm</div>
             <div class="inspector-meta mono" id="inspDims">120 × 80 × 125 cm • 450 kg</div>
             <div class="inspector-controls">
-              <button id="btnRotatePallet" class="btn btn-xs btn-secondary" title="Rotate 90° (R)">↻ Rotate 90°</button>
-              <button id="btnToggleTier" class="btn btn-xs btn-secondary" title="Lift onto Stack / Drop to Floor (S)">⇅ Stack / Floor</button>
+              <button id="btnRotatePallet" class="btn btn-xs btn-secondary" data-i18n="btnRotate90">↻ Rotate 90°</button>
+              <button id="btnToggleTier" class="btn btn-xs btn-secondary">↑ Lift Stack</button>
+              <button id="btnParkOutside" class="btn btn-xs btn-secondary" data-i18n="btnParkOutside">⇢ Stage Outside</button>
               <div class="nudge-pad">
-                <button class="icon-btn xs" data-nudge="x-" title="Move Front (←)">←</button>
-                <button class="icon-btn xs" data-nudge="x+" title="Move Rear (→)">→</button>
-                <button class="icon-btn xs" data-nudge="z-" title="Move Left (↑)">↑</button>
-                <button class="icon-btn xs" data-nudge="z+" title="Move Right (↓)">↓</button>
+                <button class="icon-btn xs" data-nudge="x-">←</button>
+                <button class="icon-btn xs" data-nudge="x+">→</button>
+                <button class="icon-btn xs" data-nudge="z-">↑</button>
+                <button class="icon-btn xs" data-nudge="z+">↓</button>
               </div>
             </div>
             <div id="inspStatus" class="inspector-status"></div>
           </div>
 
-          <!-- Controls Hint Footer -->
           <div class="viewport-hints">
-            <span><strong>Drag Space:</strong> Orbit</span>
-            <span><strong>Right/Shift+Drag:</strong> Pan</span>
-            <span><strong>Scroll / Pinch:</strong> Zoom</span>
-            <span><strong>Drag Pallet:</strong> Move &amp; Snap</span>
-            <span><strong>R:</strong> Rotate 90°</span>
+            <span data-i18n-html="hintOrbit"><strong>Drag Space:</strong> Orbit</span>
+            <span data-i18n-html="hintPan"><strong>Right/Shift+Drag:</strong> Pan</span>
+            <span data-i18n-html="hintZoom"><strong>Scroll / Pinch:</strong> Zoom</span>
+            <span data-i18n-html="hintDragPallet"><strong>Drag Pallet:</strong> Move Inside / Outside</span>
+            <span data-i18n-html="hintRotate"><strong>R:</strong> Rotate 90°</span>
           </div>
         </div>
       </section>
 
       <!-- MOBILE TAB SWITCHER (visible <= 920px) -->
       <div id="mobileTabBar" class="mobile-tab-bar" role="tablist">
-        <button class="mobile-tab active" data-mobile-panel="left" role="tab">Cargo &amp; Order</button>
-        <button class="mobile-tab" data-mobile-panel="right" role="tab">Analytics &amp; Booking <span id="mobileFitPill" class="mobile-fit-pill ok">FITS</span></button>
+        <button class="mobile-tab active" data-mobile-panel="left" role="tab" data-i18n="tabCargoOrder">Cargo &amp; Order</button>
+        <button class="mobile-tab" data-mobile-panel="right" role="tab"><span data-i18n="tabAnalyticsBooking">Analytics &amp; Booking</span> <span id="mobileFitPill" class="mobile-fit-pill ok">FITS</span></button>
       </div>
 
       <!-- RIGHT PANEL: CAPACITY ANALYTICS & BOOKING SUMMARY -->
       <aside class="panel panel-right">
-        <!-- Fit Status / Overflow Alert -->
         <section class="panel-section">
           <div id="statusCard" class="status-card ok">
             <div class="status-head">
@@ -242,11 +235,10 @@
           </div>
         </section>
 
-        <!-- Utilization Metrics -->
         <section class="panel-section">
           <div class="section-header">
-            <span class="section-label">CAPACITY TELEMETRY</span>
-            <span id="placedRatioBadge" class="mono accent-text">0 / 0 placed</span>
+            <span class="section-label" data-i18n="secTelemetry">CAPACITY TELEMETRY</span>
+            <span id="placedRatioBadge" class="mono accent-text">0 / 0 loaded</span>
           </div>
 
           <div class="kpi-grid">
@@ -259,7 +251,7 @@
                 <span id="kpiVolPct" class="ring-val mono">0%</span>
               </div>
               <div class="kpi-meta">
-                <span class="kpi-label">Volume</span>
+                <span class="kpi-label" data-i18n="kpiVolume">Volume</span>
                 <span id="kpiVolDetail" class="kpi-sub mono">0.0 / 91.1 m³</span>
               </div>
             </div>
@@ -273,7 +265,7 @@
                 <span id="kpiWtPct" class="ring-val mono">0%</span>
               </div>
               <div class="kpi-meta">
-                <span class="kpi-label">Payload</span>
+                <span class="kpi-label" data-i18n="kpiPayload">Payload</span>
                 <span id="kpiWtDetail" class="kpi-sub mono">0 / 24,000 kg</span>
               </div>
             </div>
@@ -282,7 +274,7 @@
           <div class="metric-bars">
             <div class="metric-row">
               <div class="metric-head">
-                <span>Loading Meters (LDM, 2.4m)</span>
+                <span data-i18n="lblLdm">Loading Meters (LDM, 2.4m)</span>
                 <span id="metricLdmText" class="mono">0.00 / 14.05 LDM (0%)</span>
               </div>
               <div class="bar-track"><div id="barLdm" class="bar-fill"></div></div>
@@ -290,14 +282,13 @@
 
             <div class="metric-row">
               <div class="metric-head">
-                <span>Floor Area &amp; Bed Length</span>
+                <span data-i18n="lblFloorBed">Floor Area &amp; Bed Length</span>
                 <span id="metricAreaText" class="mono">0.0 / 33.7 m² • 0.0m</span>
               </div>
               <div class="bar-track"><div id="barArea" class="bar-fill"></div></div>
             </div>
           </div>
 
-          <!-- Axle Load / CoG Balance -->
           <div class="axle-card">
             <div class="axle-head">
               <span id="axleCardTitle">Cargo Axle Load (Moment)</span>
@@ -308,30 +299,28 @@
               <div id="cogMarker" class="cog-marker" style="left: 50%"></div>
             </div>
             <div class="axle-foot mono">
-              <span id="frontAxleText">Front: 0 kg (50%)</span>
-              <span id="rearAxleText">Rear: 0 kg (50%)</span>
+              <span id="frontAxleText">Front: 0 kg</span>
+              <span id="rearAxleText">Rear: 0 kg</span>
             </div>
-            <div id="axleFootnote" class="muted" style="font-size:9.5px;">Cargo weight share only (excludes empty vehicle tare weight).</div>
+            <div id="axleFootnote" class="muted" style="font-size:9.5px;"></div>
             <div id="axleWarning" class="axle-warning hidden"></div>
           </div>
         </section>
 
-        <!-- Placed Manifest List -->
         <section class="panel-section manifest-section">
           <div class="section-header">
-            <span class="section-label">LOADING SEQUENCE</span>
-            <span class="muted small-hint">Click to highlight</span>
+            <span class="section-label" data-i18n="secLoadingSeq">LOADING SEQUENCE</span>
+            <span class="muted small-hint" data-i18n="clickHighlight">Click to highlight</span>
           </div>
           <div id="manifestList" class="manifest-list"></div>
         </section>
 
-        <!-- Booking Save Footer -->
         <section class="panel-section booking-footer">
           <label class="field">
-            <span>Client / Booking Reference</span>
-            <input type="text" id="clientNameInput" value="Nordic Freight AB" placeholder="e.g. Acme Logistics AB" />
+            <span data-i18n="lblClientRef">Client / Booking Reference</span>
+            <input type="text" id="clientNameInput" value="Nordic Freight AB" data-i18n-placeholder="phClientRef" placeholder="e.g. Acme Logistics AB" />
           </label>
-          <button id="btnSaveOrder" class="btn btn-primary full-w">Save Transport Booking</button>
+          <button id="btnSaveOrder" class="btn btn-primary full-w" data-i18n="btnSaveBooking">Save Transport Booking</button>
         </section>
       </aside>
     </main>
@@ -341,12 +330,12 @@
   <div id="modalFleet" class="modal-backdrop hidden">
     <div class="modal-card wide">
       <div class="modal-header">
-        <h2>Fleet &amp; Container Management</h2>
+        <h2 data-i18n="modalFleetTitle">Fleet &amp; Container Management</h2>
         <button class="icon-btn" data-close-modal="modalFleet">✕</button>
       </div>
       <div class="modal-tabs">
-        <button class="tab-btn active" data-tab="fleet-presets">Preset Fleet</button>
-        <button class="tab-btn" data-tab="fleet-custom">Create Custom Vehicle</button>
+        <button class="tab-btn active" data-tab="fleet-presets" data-i18n="tabPresetFleet">Preset Fleet</button>
+        <button class="tab-btn" data-tab="fleet-custom" data-i18n="tabCreateCustomVehicle">Create Custom Vehicle</button>
       </div>
       <div id="tab-fleet-presets" class="modal-body">
         <div id="fleetGrid" class="fleet-grid"></div>
@@ -355,29 +344,29 @@
         <form id="customVehicleForm" class="form-stack">
           <div class="grid-2">
             <label class="field">
-              <span>Vehicle Name</span>
-              <input type="text" id="cvName" placeholder="e.g. Custom Reefer Trailer" required />
+              <span data-i18n="lblVehicleName">Vehicle Name</span>
+              <input type="text" id="cvName" data-i18n-placeholder="phVehicleName" placeholder="e.g. Custom Reefer Trailer" required />
             </label>
             <label class="field">
-              <span>Category</span>
+              <span data-i18n="lblCategory">Category</span>
               <select id="cvCategory">
-                <option value="Van">Van</option>
-                <option value="Car + Trailer">Car + Trailer</option>
-                <option value="Rigid Truck">Rigid Truck</option>
-                <option value="Semi-Trailer" selected>Semi-Trailer</option>
-                <option value="Mega Trailer">Mega Trailer</option>
-                <option value="Container">Shipping Container</option>
-                <option value="Custom">Custom</option>
+                <option value="Van" data-i18n="catVan">Van</option>
+                <option value="Car + Trailer" data-i18n="catCarTrailer">Car + Trailer</option>
+                <option value="Rigid Truck" data-i18n="catRigidTruck">Rigid Truck</option>
+                <option value="Semi-Trailer" selected data-i18n="catSemiTrailer">Semi-Trailer</option>
+                <option value="Mega Trailer" data-i18n="catMegaTrailer">Mega Trailer</option>
+                <option value="Container" data-i18n="catContainer">Container</option>
+                <option value="Custom" data-i18n="catCustom">Custom</option>
               </select>
             </label>
           </div>
           <div class="grid-2">
-            <label class="field"><span>Internal Length (cm)</span><input type="number" id="cvLength" value="1360" min="100" required /></label>
-            <label class="field"><span>Internal Width (cm)</span><input type="number" id="cvWidth" value="248" min="80" required /></label>
-            <label class="field"><span>Internal Height (cm)</span><input type="number" id="cvHeight" value="270" min="80" required /></label>
-            <label class="field"><span>Max Payload (kg)</span><input type="number" id="cvPayload" value="24000" min="100" required /></label>
+            <label class="field"><span data-i18n="lblInternalLength">Internal Length (cm)</span><input type="number" id="cvLength" value="1360" min="100" required /></label>
+            <label class="field"><span data-i18n="lblInternalWidth">Internal Width (cm)</span><input type="number" id="cvWidth" value="248" min="80" required /></label>
+            <label class="field"><span data-i18n="lblInternalHeight">Internal Height (cm)</span><input type="number" id="cvHeight" value="270" min="80" required /></label>
+            <label class="field"><span data-i18n="lblMaxPayload">Max Payload (kg)</span><input type="number" id="cvPayload" value="24000" min="200" required /></label>
           </div>
-          <button type="submit" class="btn btn-primary">Save &amp; Select Vehicle</button>
+          <button type="submit" class="btn btn-primary" data-i18n="btnSaveSelectVehicle">Save &amp; Select Vehicle</button>
         </form>
       </div>
     </div>
@@ -387,49 +376,49 @@
   <div id="modalAddCargo" class="modal-backdrop hidden">
     <div class="modal-card">
       <div class="modal-header">
-        <h2>Add Pallet / Cargo Block</h2>
+        <h2 data-i18n="modalAddCargoTitle">Add Pallet / Cargo Block</h2>
         <button class="icon-btn" data-close-modal="modalAddCargo">✕</button>
       </div>
       <form id="addCargoForm" class="modal-body form-stack">
         <label class="field">
-          <span>Load From Saved Template (Optional)</span>
+          <span data-i18n="lblLoadTemplateOpt">Load From Saved Template (Optional)</span>
           <select id="acTemplateSelect"></select>
         </label>
         <label class="field">
-          <span>Cargo Name / Label</span>
+          <span data-i18n="lblCargoName">Cargo Name / Label</span>
           <input type="text" id="acName" value="EUR 1 Pallet - Auto Parts" required />
         </label>
         <div class="grid-2">
-          <label class="field"><span>Length (cm)</span><input type="number" id="acLength" value="120" min="10" required /></label>
-          <label class="field"><span>Width (cm)</span><input type="number" id="acWidth" value="80" min="10" required /></label>
-          <label class="field"><span>Height (cm)</span><input type="number" id="acHeight" value="125" min="10" required /></label>
-          <label class="field"><span>Weight / Unit (kg)</span><input type="number" id="acWeight" value="450" min="1" required /></label>
+          <label class="field"><span data-i18n="lblLengthCm">Length (cm)</span><input type="number" id="acLength" value="120" min="10" required /></label>
+          <label class="field"><span data-i18n="lblWidthCm">Width (cm)</span><input type="number" id="acWidth" value="80" min="10" required /></label>
+          <label class="field"><span data-i18n="lblHeightCm">Height (cm)</span><input type="number" id="acHeight" value="125" min="10" required /></label>
+          <label class="field"><span data-i18n="lblWeightUnit">Weight / Unit (kg)</span><input type="number" id="acWeight" value="450" min="1" required /></label>
         </div>
         <div class="grid-2">
-          <label class="field"><span>Quantity</span><input type="number" id="acQty" value="4" min="1" max="200" required /></label>
-          <label class="field"><span>Max Stack Load on Top (kg)</span><input type="number" id="acMaxStack" value="900" min="0" /></label>
+          <label class="field"><span data-i18n="lblQuantity">Quantity</span><input type="number" id="acQty" value="4" min="1" max="200" required /></label>
+          <label class="field"><span data-i18n="lblMaxStackTop">Max Stack Load on Top (kg)</span><input type="number" id="acMaxStack" value="900" min="0" /></label>
         </div>
         <div class="toggles-card compact">
           <label class="toggle-row">
-            <span>Stackable (allows cargo on top)</span>
+            <span data-i18n="chkStackableDesc">Stackable (allows cargo on top)</span>
             <input type="checkbox" id="acStackable" checked />
             <span class="switch"></span>
           </label>
           <label class="toggle-row">
-            <span>Fragile (top-only, nothing above)</span>
+            <span data-i18n="chkFragileDesc">Fragile (top-only, nothing above)</span>
             <input type="checkbox" id="acFragile" />
             <span class="switch"></span>
           </label>
         </div>
         <div class="field">
-          <span>Color Code</span>
+          <span data-i18n="lblColorCode">Color Code</span>
           <div id="acColorPicker" class="color-swatches"></div>
         </div>
         <label class="checkbox-row">
           <input type="checkbox" id="acSaveTemplate" />
-          <span>Also save as reusable pallet template</span>
+          <span data-i18n="chkAlsoSaveTmpl">Also save as reusable pallet template</span>
         </label>
-        <button type="submit" class="btn btn-primary full-w">Add to Shipment Order</button>
+        <button type="submit" class="btn btn-primary full-w" data-i18n="btnAddToOrder">Add to Shipment Order</button>
       </form>
     </div>
   </div>
@@ -438,50 +427,50 @@
   <div id="modalTemplates" class="modal-backdrop hidden">
     <div class="modal-card wide">
       <div class="modal-header">
-        <h2>Saved Cargo &amp; Pallet Templates</h2>
+        <h2 data-i18n="modalTemplatesTitle">Saved Cargo &amp; Pallet Templates</h2>
         <button class="icon-btn" data-close-modal="modalTemplates">✕</button>
       </div>
       <div class="modal-tabs">
-        <button class="tab-btn active" data-tab="tmpl-list">Saved Library</button>
-        <button class="tab-btn" data-tab="tmpl-create">Create Template</button>
+        <button class="tab-btn active" data-tab="tmpl-list" data-i18n="tabSavedLibrary">Saved Library</button>
+        <button class="tab-btn" data-tab="tmpl-create" data-i18n="tabCreateTemplate">Create Template</button>
       </div>
       <div id="tab-tmpl-list" class="modal-body">
         <div id="templateLibraryList" class="template-grid"></div>
         <div style="margin-top:12px;display:flex;justify-content:flex-end;">
-          <button id="btnRestoreDefaultTemplates" class="btn btn-xs btn-ghost">Restore Default Templates</button>
+          <button id="btnRestoreDefaultTemplates" class="btn btn-xs btn-ghost" data-i18n="btnRestoreDefaults">Restore Default Templates</button>
         </div>
       </div>
       <div id="tab-tmpl-create" class="modal-body hidden">
         <form id="createTemplateForm" class="form-stack">
-          <label class="field"><span>Template Name</span><input type="text" id="tpName" placeholder="e.g. Client X Export Crate" required /></label>
-          <label class="field"><span>Notes / Client</span><input type="text" id="tpNotes" placeholder="Optional handling notes" /></label>
+          <label class="field"><span data-i18n="lblTemplateName">Template Name</span><input type="text" id="tpName" data-i18n-placeholder="phTemplateName" placeholder="e.g. Client X Export Crate" required /></label>
+          <label class="field"><span data-i18n="lblNotesClient">Notes / Client</span><input type="text" id="tpNotes" data-i18n-placeholder="phNotesClient" placeholder="Optional handling notes" /></label>
           <div class="grid-2">
-            <label class="field"><span>Length (cm)</span><input type="number" id="tpLength" value="120" min="10" required /></label>
-            <label class="field"><span>Width (cm)</span><input type="number" id="tpWidth" value="80" min="10" required /></label>
-            <label class="field"><span>Height (cm)</span><input type="number" id="tpHeight" value="130" min="10" required /></label>
-            <label class="field"><span>Weight (kg)</span><input type="number" id="tpWeight" value="420" min="1" required /></label>
+            <label class="field"><span data-i18n="lblLengthCm">Length (cm)</span><input type="number" id="tpLength" value="120" min="10" required /></label>
+            <label class="field"><span data-i18n="lblWidthCm">Width (cm)</span><input type="number" id="tpWidth" value="80" min="10" required /></label>
+            <label class="field"><span data-i18n="lblHeightCm">Height (cm)</span><input type="number" id="tpHeight" value="130" min="10" required /></label>
+            <label class="field"><span data-i18n="lblWeightUnit">Weight (kg)</span><input type="number" id="tpWeight" value="420" min="1" required /></label>
           </div>
           <div class="grid-2">
-            <label class="field"><span>Default Qty</span><input type="number" id="tpQty" value="2" min="1" /></label>
-            <label class="field"><span>Max Stack Load (kg)</span><input type="number" id="tpMaxStack" value="800" min="0" /></label>
+            <label class="field"><span data-i18n="lblDefaultQty">Default Qty</span><input type="number" id="tpQty" value="2" min="1" /></label>
+            <label class="field"><span data-i18n="lblMaxStackKg">Max Stack Load (kg)</span><input type="number" id="tpMaxStack" value="800" min="0" /></label>
           </div>
           <div class="toggles-card compact">
             <label class="toggle-row">
-              <span>Stackable</span>
+              <span data-i18n="lblStackable">Stackable</span>
               <input type="checkbox" id="tpStackable" checked />
               <span class="switch"></span>
             </label>
             <label class="toggle-row">
-              <span>Fragile (Top-Only)</span>
+              <span data-i18n="lblFragileTopOnly">Fragile (Top-Only)</span>
               <input type="checkbox" id="tpFragile" />
               <span class="switch"></span>
             </label>
           </div>
           <div class="field">
-            <span>Color Code</span>
+            <span data-i18n="lblColorCode">Color Code</span>
             <div id="tpColorPicker" class="color-swatches"></div>
           </div>
-          <button type="submit" class="btn btn-primary">Save Template</button>
+          <button type="submit" class="btn btn-primary" data-i18n="btnSaveTemplate">Save Template</button>
         </form>
       </div>
     </div>
@@ -491,7 +480,7 @@
   <div id="modalOrders" class="modal-backdrop hidden">
     <div class="modal-card wide">
       <div class="modal-header">
-        <h2>Saved Transport Bookings</h2>
+        <h2 data-i18n="modalOrdersTitle">Saved Transport Bookings</h2>
         <button class="icon-btn" data-close-modal="modalOrders">✕</button>
       </div>
       <div class="modal-body">
@@ -504,18 +493,18 @@
   <div id="modalCsv" class="modal-backdrop hidden">
     <div class="modal-card">
       <div class="modal-header">
-        <h2>Import Cargo from CSV / Excel</h2>
+        <h2 data-i18n="modalCsvTitle">Import Cargo from CSV / Excel</h2>
         <button class="icon-btn" data-close-modal="modalCsv">✕</button>
       </div>
       <div class="modal-body form-stack">
-        <p class="muted small-hint">Supports comma (<code>,</code>) and Swedish Excel semicolon (<code>;</code> + decimal comma). Header rows are skipped automatically.<br/>Columns: <code class="mono">Name, Length(cm), Width(cm), Height(cm), Weight(kg), Qty, Stackable, Fragile, MaxStackKg</code></p>
+        <p class="muted small-hint" data-i18n-html="csvHelpHtml">Supports comma (<code>,</code>) and Swedish Excel semicolon (<code>;</code> + decimal comma). Header rows are skipped automatically.<br/>Columns: <code class="mono">Name, Length(cm), Width(cm), Height(cm), Weight(kg), Qty, Stackable, Fragile, MaxStackKg</code></p>
         <textarea id="csvTextarea" rows="7" class="mono">Name;Length;Width;Height;Weight;Qty;Stackable;Fragile;MaxStackKg
 EU Pallet - Auto Parts;120;80;125;450;8;ja;nej;900
 Industrial Crate - Gearboxes;120;100;160;850;4;nej;nej;0
 Client X Oversized Crate;200;100;180;620;2;nej;nej;0
 Fragile Optical Sensors;120;80;90;180;4;nej;ja;0</textarea>
         <div id="csvError" class="form-error hidden"></div>
-        <button id="btnRunCsvImport" class="btn btn-primary full-w">Import Cargo Lines</button>
+        <button id="btnRunCsvImport" class="btn btn-primary full-w" data-i18n="btnRunCsvImport">Import Cargo Lines</button>
       </div>
     </div>
   </div>

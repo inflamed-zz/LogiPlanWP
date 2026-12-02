@@ -72,6 +72,8 @@ import com.example.booking.data.model.PalletTemplate
 import com.example.booking.data.model.VehicleSpec
 import com.example.booking.domain.packing.LoadPacker3D
 import com.example.booking.ui.graphics3d.LoadViewport3D
+import com.example.booking.ui.i18n.AppLanguage
+import com.example.booking.ui.i18n.LocalAppStrings
 import com.example.booking.ui.theme.LoggyDarkBg
 import com.example.booking.ui.theme.LoggyNeonGreen
 import com.example.booking.ui.theme.LoggyPanelBg
@@ -82,6 +84,8 @@ import com.example.booking.ui.viewmodel.LogisticsUiState
 fun LogisticsDashboardScreen(
     state: LogisticsUiState,
     packer: LoadPacker3D,
+    currentLanguage: AppLanguage = AppLanguage.EN,
+    onToggleLanguage: () -> Unit = {},
     onSelectVehicle: () -> Unit,
     onSwitchToVehicle: (VehicleSpec) -> Unit,
     onOpenTemplates: () -> Unit,
@@ -97,6 +101,7 @@ fun LogisticsDashboardScreen(
     onSaveOrder: (String) -> Unit,
     onExportPdf: (Context, String) -> Unit
 ) {
+    val s = LocalAppStrings.current
     val context = LocalContext.current
     var isAddCargoDialogOpen by remember { mutableStateOf(false) }
     var isSaveOrderDialogOpen by remember { mutableStateOf(false) }
@@ -122,15 +127,24 @@ fun LogisticsDashboardScreen(
                 },
                 actions = {
                     OutlinedButton(
+                        onClick = onToggleLanguage,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("${currentLanguage.flagEmoji} ${currentLanguage.code}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+
+                    Spacer(modifier = Modifier.width(6.dp))
+
+                    OutlinedButton(
                         onClick = onSelectVehicle,
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Icon(imageVector = Icons.Default.LocalShipping, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Fleet", fontSize = 12.sp)
+                        Text(s.fleet, fontSize = 12.sp)
                     }
 
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
 
                     OutlinedButton(
                         onClick = onOpenTemplates,
@@ -138,10 +152,10 @@ fun LogisticsDashboardScreen(
                     ) {
                         Icon(imageVector = Icons.Default.Inventory, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Templates", fontSize = 12.sp)
+                        Text(s.templates, fontSize = 12.sp)
                     }
 
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
 
                     OutlinedButton(
                         onClick = onOpenSavedOrders,
@@ -149,10 +163,10 @@ fun LogisticsDashboardScreen(
                     ) {
                         Icon(imageVector = Icons.AutoMirrored.Filled.Assignment, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Orders (${state.savedOrders.size})", fontSize = 12.sp)
+                        Text("${s.orders} (${state.savedOrders.size})", fontSize = 12.sp)
                     }
 
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = LoggyDarkBg)
             )
@@ -215,7 +229,7 @@ fun LogisticsDashboardScreen(
                                 ) {
                                     Icon(imageVector = Icons.Default.FlashOn, contentDescription = null, tint = LoggyDarkBg, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("AUTO-LOAD", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = LoggyDarkBg)
+                                    Text(s.autoLoad, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = LoggyDarkBg)
                                 }
 
                                 Button(
@@ -226,7 +240,7 @@ fun LogisticsDashboardScreen(
                                 ) {
                                     Icon(imageVector = Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("PDF", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text(s.pdf, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
 
                                 OutlinedButton(
@@ -236,7 +250,7 @@ fun LogisticsDashboardScreen(
                                 ) {
                                     Icon(imageVector = Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("SAVE ORDER", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text(s.saveOrder, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -274,7 +288,7 @@ fun LogisticsDashboardScreen(
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("AUTO-LOAD", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = LoggyDarkBg)
+                            Text(s.autoLoad, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = LoggyDarkBg)
                         }
                         OutlinedButton(
                             onClick = { isSaveOrderDialogOpen = true },
@@ -282,7 +296,7 @@ fun LogisticsDashboardScreen(
                             enabled = state.cargoItems.isNotEmpty(),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("SAVE ORDER", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(s.saveOrder, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -334,13 +348,13 @@ fun LogisticsDashboardScreen(
     if (isSaveOrderDialogOpen) {
         AlertDialog(
             onDismissRequest = { isSaveOrderDialogOpen = false },
-            title = { Text("Save Shipment Order") },
+            title = { Text(s.saveShipmentOrder) },
             text = {
                 OutlinedTextField(
                     value = clientNameInput,
                     onValueChange = { clientNameInput = it },
-                    label = { Text("Client / Company Name") },
-                    placeholder = { Text("e.g. Acme Logistics AB") },
+                    label = { Text(s.clientCompanyName) },
+                    placeholder = { Text("Acme Logistics AB") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -354,12 +368,12 @@ fun LogisticsDashboardScreen(
                     },
                     enabled = clientNameInput.isNotBlank()
                 ) {
-                    Text("Save Order")
+                    Text(s.saveOrder)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { isSaveOrderDialogOpen = false }) {
-                    Text("Cancel")
+                    Text(s.cancel)
                 }
             }
         )
@@ -385,11 +399,12 @@ private fun AddCargoDialog(
     var saveAsTemplate by remember { mutableStateOf(false) }
     var selectedTemplate by remember { mutableStateOf<PalletTemplateEntity?>(templates.firstOrNull()) }
 
+    val s = LocalAppStrings.current
     val colorChoices = listOf("#38BDF8", "#22C55E", "#F59E0B", "#EC4899", "#A855F7", "#14B8A6", "#F97316")
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add Cargo to Shipment") },
+        title = { Text(s.addCargoTitle) },
         text = {
             Column(
                 modifier = Modifier
@@ -399,7 +414,7 @@ private fun AddCargoDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (templates.isNotEmpty()) {
-                    Text("Quick Preset Template:", style = MaterialTheme.typography.labelMedium)
+                    Text(s.quickPresetTemplate, style = MaterialTheme.typography.labelMedium)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(templates) { tmpl ->
                             val isSel = tmpl.id == selectedTemplate?.id
@@ -429,7 +444,7 @@ private fun AddCargoDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Item Name / Description") },
+                    label = { Text(s.itemName) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -438,14 +453,14 @@ private fun AddCargoDialog(
                     OutlinedTextField(
                         value = length,
                         onValueChange = { length = it },
-                        label = { Text("Length (cm)") },
+                        label = { Text(s.lengthCm) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = width,
                         onValueChange = { width = it },
-                        label = { Text("Width (cm)") },
+                        label = { Text(s.widthCm) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -455,14 +470,14 @@ private fun AddCargoDialog(
                     OutlinedTextField(
                         value = height,
                         onValueChange = { height = it },
-                        label = { Text("Height (cm)") },
+                        label = { Text(s.heightCm) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = weight,
                         onValueChange = { weight = it },
-                        label = { Text("Weight (kg)") },
+                        label = { Text(s.weightKg) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -472,14 +487,14 @@ private fun AddCargoDialog(
                     OutlinedTextField(
                         value = quantity,
                         onValueChange = { quantity = it },
-                        label = { Text("Quantity") },
+                        label = { Text(s.quantity) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = maxStackWeight,
                         onValueChange = { maxStackWeight = it },
-                        label = { Text("Max Stack (kg)") },
+                        label = { Text(s.maxStackKg) },
                         enabled = isStackable && !isFragile,
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -491,7 +506,7 @@ private fun AddCargoDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Stackable (Allows top load)", style = MaterialTheme.typography.bodySmall)
+                    Text(s.stackableDesc, style = MaterialTheme.typography.bodySmall)
                     Switch(
                         checked = isStackable && !isFragile,
                         onCheckedChange = {
@@ -506,7 +521,7 @@ private fun AddCargoDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Fragile (Top-only)", style = MaterialTheme.typography.bodySmall)
+                    Text(s.fragileDesc, style = MaterialTheme.typography.bodySmall)
                     Switch(
                         checked = isFragile,
                         onCheckedChange = {
@@ -516,7 +531,7 @@ private fun AddCargoDialog(
                     )
                 }
 
-                Text("Color Tag:", style = MaterialTheme.typography.labelMedium)
+                Text(s.colorTag, style = MaterialTheme.typography.labelMedium)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(colorChoices) { hex ->
                         Box(
@@ -542,7 +557,7 @@ private fun AddCargoDialog(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = saveAsTemplate, onCheckedChange = { saveAsTemplate = it })
-                    Text("Also save as reusable pallet template", style = MaterialTheme.typography.bodySmall)
+                    Text(s.alsoSaveTemplate, style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
@@ -559,12 +574,12 @@ private fun AddCargoDialog(
                 },
                 enabled = name.isNotBlank()
             ) {
-                Text("Add to Order")
+                Text(s.addToOrder)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(s.cancel)
             }
         }
     )

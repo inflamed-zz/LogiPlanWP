@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.booking.data.model.ShipmentOrder
+import com.example.booking.ui.i18n.LocalAppStrings
 
 @Composable
 fun SavedOrdersDialog(
@@ -40,6 +41,7 @@ fun SavedOrdersDialog(
     onDeleteOrder: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -51,7 +53,7 @@ fun SavedOrdersDialog(
                     modifier = Modifier.size(28.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Saved Shipment Orders")
+                Text(s.savedOrdersTitle)
             }
         },
         text = {
@@ -64,7 +66,7 @@ fun SavedOrdersDialog(
                     verticalArrangement = Arrangement.Center
                 ) {
                     Text(
-                        text = "No saved orders yet. Click SAVE ORDER to archive a load plan.",
+                        text = s.noSavedOrders,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -125,12 +127,12 @@ fun SavedOrdersDialog(
                                 Spacer(modifier = Modifier.height(6.dp))
 
                                 Text(
-                                    text = "Client: ${order.clientName}",
+                                    text = "${s.clientPrefix}: ${order.clientName}",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                                 )
 
                                 Text(
-                                    text = "Vehicle: ${order.vehicleName}",
+                                    text = "${s.vehiclePrefix}: ${order.vehicleName}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -143,7 +145,7 @@ fun SavedOrdersDialog(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "${order.palletCount} pallets • ${"%.1f".format(order.totalVolumeM3)} m³ • ${order.totalWeightKg.toInt()} kg",
+                                        text = "${order.palletCount} • ${"%.1f".format(order.totalVolumeM3)} m³ • ${order.totalWeightKg.toInt()} kg",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -151,7 +153,7 @@ fun SavedOrdersDialog(
                                         onClick = { onLoadOrder(order) },
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
-                                        Text("Load")
+                                        Text(s.load)
                                     }
                                 }
                             }
@@ -162,7 +164,7 @@ fun SavedOrdersDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close")
+                Text(s.close)
             }
         }
     )

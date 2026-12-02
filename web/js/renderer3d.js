@@ -3,6 +3,8 @@
 // Zero external dependencies • Mouse + Scroll + Touch Pinch/Pan/Orbit
 // ============================================================================
 
+import { t } from './i18n.js';
+
 const DEG2RAD = Math.PI / 180;
 
 function vecSub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
@@ -287,8 +289,8 @@ export class Viewport3DRenderer {
     // 4. Back-facing cutaway translucent walls (so cargo is always visible)
     this._drawCutawayWalls(ctx, v, basis, true);
 
-    // 5. Center of Gravity & Axle Markers on floor
-    if (this.showCog && this.plan.placedPallets.length > 0) {
+    // 5. Center of Gravity & Axle Markers on floor (only if pallets are loaded inside truck)
+    if (this.showCog && (this.plan.loadedPallets?.length ?? this.plan.placedPallets.length) > 0) {
       this._drawCogOverlay(ctx, v, this.plan.axle, basis);
     }
 
@@ -324,7 +326,8 @@ export class Viewport3DRenderer {
         isSelected: pallet.instanceId === this.selectedPalletId,
         isHovered: pallet.instanceId === this.hoveredPalletId,
         isColliding: collidingSet.has(pallet.instanceId) || pallet.instanceId === invalidMovingId,
-        isSnapTarget: pallet.instanceId === snapTargetId
+        isSnapTarget: pallet.instanceId === snapTargetId,
+        isStagedOutside: Boolean(pallet.isOutsideVehicle)
       });
     }
 
@@ -343,7 +346,8 @@ export class Viewport3DRenderer {
   }
 
   _drawGroundBackdrop(ctx, v, basis) {
-    const pad = 160;
+    // Generous warehouse staging floor around the vehicle so pallets dragged outside sit cleanly on the floor
+    const pad = 320;
     const corners = [
       [-pad, -2, -pad],
       [v.lengthCm + pad, -2, -pad],
@@ -355,8 +359,11 @@ export class Viewport3DRenderer {
     ctx.moveTo(corners[0].sx, corners[0].sy);
     for (let i = 1; i < 4; i++) ctx.lineTo(corners[i].sx, corners[i].sy);
     ctx.closePath();
-    ctx.fillStyle = 'rgba(12, 20, 34, 0.55)';
+    ctx.fillStyle = 'rgba(10, 17, 30, 0.55)';
     ctx.fill();
+    ctx.strokeStyle = 'rgba(56, 217, 245, 0.10)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
   }
 
   _drawFrontCabIndicator(ctx, v, basis) {
@@ -380,12 +387,12 @@ export class Viewport3DRenderer {
     ctx.font = '700 10px "JetBrains Mono", monospace';
     ctx.fillStyle = 'rgba(125, 211, 252, 0.85)';
     ctx.textAlign = 'center';
-    ctx.fillText('FRONT', lbl.sx, lbl.sy + 3);
+    ctx.fillText(t('canvasFront'), lbl.sx, lbl.sy + 3);
 
     // Rear label
     const rearLbl = this._project([v.lengthCm + 46, 4, v.widthCm * 0.5], basis);
     ctx.fillStyle = 'rgba(148, 163, 184, 0.7)';
-    ctx.fillText('REAR DOOR', rearLbl.sx, rearLbl.sy + 3);
+    ctx.fillText(t('canvasRearDoor'), rearLbl.sx, rearLbl.sy + 3);
   }
 
   _drawVehicleFloor(ctx, v, basis) {
@@ -507,11 +514,11 @@ export class Viewport3DRenderer {
     ctx.font = '700 9.5px "JetBrains Mono", monospace';
     ctx.fillStyle = axle.isBalanced ? '#7dd3fc' : '#fbbf24';
     ctx.textAlign = 'center';
-    ctx.fillText(`CoG ${axle.cogPercent.toFixed(0)}%`, tag.sx, tag.sy);
+    ctx.fillText(t('canvasCog', { pct: axle.cogPercent.toFixed(0) }), tag.sx, tag.sy);
   }
 
   _drawPalletBox(ctx, p, basis, flags = {}) {
-    const { isSelected, isHovered, isColliding, isSnapTarget, isOverflow } = flags;
+    const { isSelected, isHovered, isColliding, isSnapTarget, isOverflow, isStagedOutside } = flags;
     const x0 = p.x, x1 = p.x + p.lengthCm;
     const y0 = p.y, y1 = p.y + p.heightCm;
     const z0 = p.z, z1 = p.z + p.widthCm;
@@ -528,17 +535,19 @@ export class Viewport3DRenderer {
       { n: [0, 0, -1], shade: 0.68, pts: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]] }
     ];
 
-    const alpha = isOverflow ? 0.82 : isSelected ? 0.98 : 0.92;
+    const alpha = isOverflow ? 0.82 : isStagedOutside ? 0.86 : isSelected ? 0.98 : 0.92;
     const strokeColor = isColliding
       ? '#fde047'
       : isSnapTarget
         ? '#34d399'
         : isSelected
           ? '#ffffff'
-          : isHovered
-            ? '#bae6fd'
-            : 'rgba(7, 11, 18, 0.72)';
-    const strokeW = isSelected || isColliding || isSnapTarget ? 2.4 : isHovered ? 1.7 : 1.0;
+          : isStagedOutside
+            ? '#38d9f5'
+            : isHovered
+              ? '#bae6fd'
+              : 'rgba(7, 11, 18, 0.72)';
+    const strokeW = isSelected || isColliding || isSnapTarget ? 2.4 : isHovered || isStagedOutside ? 1.6 : 1.0;
 
     let topProjected = null;
 
@@ -596,7 +605,7 @@ export class Viewport3DRenderer {
       const edgePx = Math.hypot(topProjected[1].sx - topProjected[0].sx, topProjected[1].sy - topProjected[0].sy);
       if (edgePx > 22) {
         const label = isOverflow
-          ? 'OVERFLOW'
+          ? t('canvasOverflow')
           : p.isFragile
             ? `#${p.sequenceNumber} !`
             : `#${p.sequenceNumber}`;
@@ -645,7 +654,7 @@ export class Viewport3DRenderer {
     ctx.font = '700 10px "JetBrains Mono", monospace';
     ctx.fillStyle = '#fda4af';
     ctx.textAlign = 'center';
-    ctx.fillText(`UNPLACED OVERFLOW (${unplaced.length})`, lbl.sx, lbl.sy);
+    ctx.fillText(t('canvasUnplacedBay', { n: unplaced.length }), lbl.sx, lbl.sy);
 
     let ox = bayX0 + 14;
     let oz = 10;
@@ -756,7 +765,7 @@ export class Viewport3DRenderer {
       ctx.font = '700 9px "JetBrains Mono", monospace';
       ctx.fillStyle = '#fbbf24';
       ctx.textAlign = 'center';
-      ctx.fillText(`DOOR ${Math.round(v.doorHeightCm)}cm`, mid.sx, mid.sy);
+      ctx.fillText(t('canvasDoor', { cm: Math.round(v.doorHeightCm) }), mid.sx, mid.sy);
     }
   }
 

@@ -3,6 +3,8 @@
 // Reusable Cargo Templates & Error-Reporting LocalStorage Persistence
 // ============================================================================
 
+import { t } from './i18n.js';
+
 export const PALETTE_COLORS = [
   '#38BDF8', // Sky Cyan
   '#22C55E', // Signal Green
@@ -367,7 +369,7 @@ function safeReadJson(key) {
     if (raw === null) return { exists: false, value: null };
     return { exists: true, value: JSON.parse(raw) };
   } catch (err) {
-    storageErrorHandler?.(`Could not read saved data (${key}): ${err.message || err}`);
+    storageErrorHandler?.(t('storageReadErr', { key, err: err?.message || err }));
     return { exists: false, value: null };
   }
 }
@@ -379,8 +381,8 @@ function safeWriteJson(key, value) {
   } catch (err) {
     const msg =
       err?.name === 'QuotaExceededError'
-        ? 'Browser storage is full — delete old bookings to save new data.'
-        : `Failed to save to browser storage: ${err?.message || 'Storage unavailable'}`;
+        ? t('storageFull')
+        : t('storageSaveErr', { err: err?.message || 'Storage unavailable' });
     storageErrorHandler?.(msg);
     return { ok: false, error: msg };
   }
