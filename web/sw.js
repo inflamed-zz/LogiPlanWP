@@ -1,11 +1,11 @@
-// LogiPlanWP Service Worker — enables PWA installation and offline caching
-const CACHE_NAME = 'logiplanwp-v5';
+// LogiPlanWP Service Worker — network-first with cache-busting so updates appear immediately
+const CACHE_NAME = 'logiplanwp-v6';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
-  './styles.css',
+  './styles.css?v=6',
   './manifest.webmanifest',
-  './js/app.js',
+  './js/app.js?v=6',
   './js/data.js',
   './js/i18n.js',
   './js/packer.js',
@@ -29,11 +29,11 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Network-first strategy so GitHub Pages updates load immediately, with offline fallback
+// Bypass browser HTTP cache on network fetch so GitHub Pages updates load immediately!
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-cache' })
       .then((response) => {
         if (response && response.status === 200 && response.type === 'basic') {
           const copy = response.clone();

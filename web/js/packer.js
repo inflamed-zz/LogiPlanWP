@@ -481,28 +481,29 @@ export class LoadPacker3D {
       if (r) stackTopOffset = Math.max(stackTopOffset, r.y + r.heightCm - target.y);
     }
 
-    // Smooth wall-crossing helper: when dragging a pallet past any wall, pop it cleanly
-    // outside the vehicle boundary onto the staging floor so users can pull pallets out freely without warnings!
+    // Instant, silky wall-crossing: the moment ANY edge of the dragged pallet crosses past
+    // a truck wall by > 4 cm, glide it cleanly OUTSIDE onto the warehouse staging floor with ZERO warnings!
     let adjX = rawX;
     let adjZ = rawZ;
-    const margin = 18;
+    const margin = 16;
+    const exitThreshold = 4;
     const len = target.lengthCm;
     const wid = target.widthCm;
 
-    const straddlesRight = adjZ < vehicle.widthCm - EPS && adjZ + wid > vehicle.widthCm + EPS;
-    const straddlesLeft = adjZ < -EPS && adjZ + wid > EPS;
-    const straddlesRear = adjX < vehicle.lengthCm - EPS && adjX + len > vehicle.lengthCm + EPS;
-    const straddlesFront = adjX < -EPS && adjX + len > EPS;
+    const pastRight = adjZ + wid > vehicle.widthCm + exitThreshold;
+    const pastLeft = adjZ < -exitThreshold;
+    const pastRear = adjX + len > vehicle.lengthCm + exitThreshold;
+    const pastFront = adjX < -exitThreshold;
 
-    if (straddlesRight && adjZ + wid / 2 > vehicle.widthCm - 12) {
-      adjZ = vehicle.widthCm + margin;
-    } else if (straddlesLeft && adjZ + wid / 2 < 12) {
-      adjZ = -wid - margin;
+    if (pastRight && adjZ < vehicle.widthCm + margin) {
+      adjZ = Math.max(adjZ, vehicle.widthCm + margin);
+    } else if (pastLeft && adjZ + wid > -margin) {
+      adjZ = Math.min(adjZ, -wid - margin);
     }
-    if (straddlesRear && adjX + len / 2 > vehicle.lengthCm - 12) {
-      adjX = vehicle.lengthCm + margin;
-    } else if (straddlesFront && adjX + len / 2 < 12) {
-      adjX = -len - margin;
+    if (pastRear && adjX < vehicle.lengthCm + margin) {
+      adjX = Math.max(adjX, vehicle.lengthCm + margin);
+    } else if (pastFront && adjX + len > -margin) {
+      adjX = Math.min(adjX, -len - margin);
     }
 
     const willBeOutside = isPalletCompletelyOutsideVehicle(vehicle, {
@@ -538,9 +539,10 @@ export class LoadPacker3D {
       desiredY = 0;
     }
 
+    // When outside, allow totally free floor positioning without snapping back into the truck wall!
     const snapped =
-      snapThresholdCm > 0
-        ? this.snapCoordinates(vehicle, stationary, adjX, desiredY, adjZ, len, wid, snapThresholdCm, allowStacking, willBeOutside)
+      snapThresholdCm > 0 && !willBeOutside
+        ? this.snapCoordinates(vehicle, stationary, adjX, desiredY, adjZ, len, wid, snapThresholdCm, allowStacking, false)
         : {
             x: adjX,
             y: Math.max(0, desiredY),

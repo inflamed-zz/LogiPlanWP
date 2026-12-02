@@ -105,6 +105,42 @@ html, body {
   filter: drop-shadow(0 0 16px rgba(94, 234, 212, 0.55));
 }
 
+/* LANGUAGE FLAG SWITCHER (SV / EN) */
+.lang-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--bg-root);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 2px;
+  flex-shrink: 0;
+}
+.lang-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 4px 7px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.lang-pill:hover {
+  color: #fff;
+  background: var(--bg-card);
+}
+.lang-pill.active {
+  background: var(--accent-dim);
+  color: var(--accent-bright);
+  border-color: rgba(56, 217, 245, 0.5);
+  box-shadow: 0 0 10px rgba(56, 217, 245, 0.2);
+}
+
 .divider-v {
   width: 1px;
   height: 24px;

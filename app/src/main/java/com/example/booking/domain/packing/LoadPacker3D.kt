@@ -411,27 +411,28 @@ class LoadPacker3D {
         val movingIds = riders + instanceId
         val stationary = currentPlaced.filter { it.instanceId !in movingIds }
 
-        // Smooth wall-crossing: dragging a pallet past any wall places it cleanly outside with zero warnings
+        // Instant wall-crossing: the moment any edge crosses a wall by > 4 cm, glide cleanly outside!
         var adjX = rawX
         var adjZ = rawZ
-        val margin = 18.0
+        val margin = 16.0
+        val exitThreshold = 4.0
         val len = target.lengthCm
         val wid = target.widthCm
 
-        val straddlesRight = adjZ < vehicle.widthCm - eps && adjZ + wid > vehicle.widthCm + eps
-        val straddlesLeft = adjZ < -eps && adjZ + wid > eps
-        val straddlesRear = adjX < vehicle.lengthCm - eps && adjX + len > vehicle.lengthCm + eps
-        val straddlesFront = adjX < -eps && adjX + len > eps
+        val pastRight = adjZ + wid > vehicle.widthCm + exitThreshold
+        val pastLeft = adjZ < -exitThreshold
+        val pastRear = adjX + len > vehicle.lengthCm + exitThreshold
+        val pastFront = adjX < -exitThreshold
 
-        if (straddlesRight && adjZ + wid / 2.0 > vehicle.widthCm - 12.0) adjZ = vehicle.widthCm + margin
-        else if (straddlesLeft && adjZ + wid / 2.0 < 12.0) adjZ = -wid - margin
-        if (straddlesRear && adjX + len / 2.0 > vehicle.lengthCm - 12.0) adjX = vehicle.lengthCm + margin
-        else if (straddlesFront && adjX + len / 2.0 < 12.0) adjX = -len - margin
+        if (pastRight && adjZ < vehicle.widthCm + margin) adjZ = max(adjZ, vehicle.widthCm + margin)
+        else if (pastLeft && adjZ + wid > -margin) adjZ = min(adjZ, -wid - margin)
+        if (pastRear && adjX < vehicle.lengthCm + margin) adjX = max(adjX, vehicle.lengthCm + margin)
+        else if (pastFront && adjX + len > -margin) adjX = min(adjX, -len - margin)
 
         val willBeOutside = (adjX + len <= eps) || (adjX >= vehicle.lengthCm - eps) || (adjZ + wid <= eps) || (adjZ >= vehicle.widthCm - eps)
         val adjY = if (willBeOutside && rawY > eps) 0.0 else rawY
 
-        val snapped = if (snapThresholdCm > 0.0) {
+        val snapped = if (snapThresholdCm > 0.0 && !willBeOutside) {
             snapCoordinates(vehicle, stationary, adjX, adjY, adjZ, len, wid, snapThresholdCm, allowStacking)
         } else {
             SnapResult(adjX, max(0.0, adjY), adjZ, abs(adjY) <= eps, null)

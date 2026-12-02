@@ -221,11 +221,8 @@ class LogiPlanWPApp {
     document.documentElement.lang = lang;
     document.title = t('pageTitle');
 
-    // Update flag button to show the CURRENT active language flag & code
-    const flagSlot = $('langFlagSlot');
-    const codeLbl = $('langCodeLabel');
-    if (flagSlot) flagSlot.innerHTML = FLAG_SVG[lang];
-    if (codeLbl) codeLbl.textContent = lang.toUpperCase();
+    $('btnLangSv')?.classList.toggle('active', lang === 'sv');
+    $('btnLangEn')?.classList.toggle('active', lang === 'en');
 
     document.querySelectorAll('[data-i18n]').forEach((el) => {
       el.textContent = t(el.dataset.i18n);
@@ -238,9 +235,9 @@ class LogiPlanWPApp {
     });
   }
 
-  _toggleLanguage() {
-    const next = getLang() === 'en' ? 'sv' : 'en';
-    setLang(next);
+  _switchLanguage(nextLang) {
+    if (nextLang !== 'sv' && nextLang !== 'en') return;
+    setLang(nextLang);
     this._applyLanguageToDom();
 
     // Recompute dynamic localized strings (axle labels, upgrade recommendations, canvas labels)
@@ -271,7 +268,16 @@ class LogiPlanWPApp {
 
   _initPwaAndMobile() {
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      let reloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!reloading) {
+          reloading = true;
+          window.location.reload();
+        }
+      });
+      navigator.serviceWorker.register('./sw.js?v=6').then((reg) => {
+        reg.update().catch(() => {});
+      }).catch(() => {});
     }
 
     this._deferredInstallPrompt = null;
@@ -1297,7 +1303,8 @@ class LogiPlanWPApp {
   // ---------------- EVENT WIRING ----------------
 
   _bindUI() {
-    $('btnLangToggle').addEventListener('click', () => this._toggleLanguage());
+    $('btnLangSv').addEventListener('click', () => this._switchLanguage('sv'));
+    $('btnLangEn').addEventListener('click', () => this._switchLanguage('en'));
     $('btnOpenFleet').addEventListener('click', () => this._openModal('modalFleet'));
     $('btnQuickVehicle').addEventListener('click', () => this._openModal('modalFleet'));
     $('btnOpenTemplates').addEventListener('click', () => this._openModal('modalTemplates'));
